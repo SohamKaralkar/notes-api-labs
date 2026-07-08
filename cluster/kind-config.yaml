@@ -1,0 +1,22 @@
+# The teaching rig — one pinned, reproducible kind cluster.
+# Single node, labelled ingress-ready so the ingress-nginx "kind" manifest
+# schedules the controller, and host port 8080 -> node port 80 so you can
+# `curl localhost:8080` from your laptop with NO port-forward.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: teaching
+nodes:
+- role: control-plane
+  kubeadmConfigPatches:
+  - |
+    kind: InitConfiguration
+    nodeRegistration:
+      kubeletExtraArgs:
+        node-labels: "ingress-ready=true"
+  extraPortMappings:
+  - containerPort: 80
+    hostPort: 8080
+    protocol: TCP
+  - containerPort: 443
+    hostPort: 8443
+    protocol: TCP

@@ -1,0 +1,57 @@
+# L12 — notes-api v0.5.0, now with 3 replicas and a RollingUpdate strategy.
+# Rolling updates only mean something with >1 replica. maxUnavailable:0 keeps
+# all 3 Ready throughout (zero dropped requests); maxSurge:1 adds at most one
+# extra Pod during the roll. progressDeadlineSeconds:60 fails a stuck roll loudly.
+# NOTE: container is named `web` — `kubectl set image` must target web=...
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notes-api
+spec:
+  replicas: 3
+  progressDeadlineSeconds: 60
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: notes-api
+  template:
+    metadata:
+      labels:
+        app: notes-api
+    spec:
+      containers:
+      - name: web
+        image: ghcr.io/sohamkaralkar/notes-api:0.5.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8080
+        env:
+        - { name: LOG_LEVEL, valueFrom: { configMapKeyRef: { name: notes-config, key: log_level } } }
+        - { name: GREETING,  valueFrom: { configMapKeyRef: { name: notes-config, key: greeting } } }
+        - { name: API_KEY,   valueFrom: { secretKeyRef:    { name: notes-secret, key: api_key } } }
+        - { name: DATA_DIR,  value: "/data" }
+        startupProbe:   { httpGet: { path: /healthz, port: 8080 }, periodSeconds: 5,  failureThreshold: 24 }
+        readinessProbe: { httpGet: { path: /ready,   port: 8080 }, periodSeconds: 3,  failureThreshold: 2, successThreshold: 1 }
+        livenessProbe:  { httpGet: { path: /healthz, port: 8080 }, periodSeconds: 10, failureThreshold: 3 }
+        volumeMounts:
+        - { name: data, mountPath: /data }
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: notes-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notes-api
+spec:
+  type: ClusterIP
+  selector:
+    app: notes-api
+  ports:
+  - port: 80
+    targetPort: 8080

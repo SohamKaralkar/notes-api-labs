@@ -1,0 +1,51 @@
+# L09 — notes-api v0.2.0: now reads config from env. LOG_LEVEL + GREETING come
+# from the ConfigMap, API_KEY from the Secret. Same Service as L08 (unchanged).
+# replicas: 1 — the app is single-instance (notes still in memory until L10).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notes-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: notes-api
+  template:
+    metadata:
+      labels:
+        app: notes-api
+    spec:
+      containers:
+      - name: web
+        image: ghcr.io/sohamkaralkar/notes-api:0.2.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8080
+        env:
+        - name: LOG_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: notes-config
+              key: log_level
+        - name: GREETING
+          valueFrom:
+            configMapKeyRef:
+              name: notes-config
+              key: greeting
+        - name: API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: notes-secret
+              key: api_key
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notes-api
+spec:
+  type: ClusterIP
+  selector:
+    app: notes-api
+  ports:
+  - port: 80
+    targetPort: 8080
