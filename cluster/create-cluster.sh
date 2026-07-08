@@ -35,6 +35,6 @@ kubectl patch deploy metrics-server -n kube-system --type=json \
 kubectl -n kube-system rollout status deploy/metrics-server --timeout=180s
 
 echo
-echo "✅ cluster 'teaching' is ready — ingress controller + metrics-server installed."
+echo "✅ cluster 'local-cluster' is ready — ingress controller + metrics-server installed."
 echo "   Reach apps at:  curl -H 'Host: notes.localhost' http://localhost:8080/   (no port-forward)"
 echo "   Next: open L08/WALKTHROUGH.md and start."
