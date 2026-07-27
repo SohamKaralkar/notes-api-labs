@@ -37,4 +37,5 @@ kubectl -n kube-system rollout status deploy/metrics-server --timeout=180s
 echo
 echo "✅ cluster 'local-cluster' is ready — ingress controller + metrics-server installed."
 echo "   Reach apps at:  curl -H 'Host: notes.localhost' http://localhost:8080/   (no port-forward)"
-echo "   Next: open L08/WALKTHROUGH.md and start."
+echo "   If it breaks:   bash cluster/doctor.sh        (--fix repairs · --rebuild = clean cluster)"
+echo "   Next: open the first lecture folder's WALKTHROUGH.md (see STUDENT.md for the order) and start."

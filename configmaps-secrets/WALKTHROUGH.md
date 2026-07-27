@@ -1,4 +1,4 @@
-# L09 — ConfigMaps & Secrets: config that lives outside the image
+# ConfigMaps & Secrets: config that lives outside the image
 
 **Do this yourself.** Every step has the command to run, the output you should see, and a
 plain-English "what just happened". If your output matches, you understood it. Take your time.
@@ -225,7 +225,7 @@ kubectl delete ns notes-api
 
 ---
 
-*Next: **L10 — Volumes & PersistentVolumeClaims.** Config now survives outside the image — but post a
+*Next: **Volumes & PersistentVolumeClaims.** Config now survives outside the image — but post a
 note, run the `rollout restart` you just learned, then `GET /notes`: **empty.** The notes live in a
 plain Python list inside the one Pod, so every restart erases them. Next you give a Pod storage that
 outlives its own death.*

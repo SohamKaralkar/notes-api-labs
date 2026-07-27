@@ -1,7 +1,3 @@
-# L08 — the app we route to. The real Flask seed app (built + kind-loaded by
-# bootstrap.sh as notes-api:0.1.0). replicas: 1 on purpose — the app keeps notes
-# in memory, so a single replica makes POST-then-GET reliable. Scaling a stateful
-# app is a later lesson, not this one.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

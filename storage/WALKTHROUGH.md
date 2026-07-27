@@ -1,4 +1,4 @@
-# L10 — PersistentVolumes & PVCs: storage that outlives the Pod
+# PersistentVolumes & PVCs: storage that outlives the Pod
 
 **Do this yourself.** Every step has the command to run, the output you should see, and a
 plain-English "what just happened". If your output matches, you understood it. Take your time.
@@ -15,7 +15,7 @@ plain-English "what just happened". If your output matches, you understood it. T
 
 ## The idea first (read this once)
 
-Since L08 your app has kept notes in a plain Python list, in memory, inside one running process. You
+Since the Ingress lab your app has kept notes in a plain Python list, in memory, inside one running process. You
 never noticed a problem — because you never restarted the Pod between writing a note and reading it back.
 
 But Kubernetes restarts your Pod *for* you, all the time: a node reboots, you ship a new image, the
@@ -68,7 +68,7 @@ configmap/notes-config created
 secret/notes-secret created
 ```
 
-**What just happened:** nothing new — this is the L09 ConfigMap + Secret the app still reads. You're
+**What just happened:** nothing new — this is the ConfigMap + Secret the app still reads. You're
 just carrying it forward so the app has its settings and API key when it starts.
 
 ---
@@ -99,8 +99,8 @@ could never reach its own data. **A lone PVC on this class is *supposed* to be P
 
 ## Step 4 — hand over the ticket, and the coat appears
 
-Now apply the consumer — the Deployment (`ghcr.io/sohamkaralkar/notes-api:0.3.0`, which persists) and the same L08 Ingress.
-Look at the three lines that are new versus L09:
+Now apply the consumer — the Deployment (`ghcr.io/sohamkaralkar/notes-api:0.3.0`, which persists) and the same Ingress.
+Look at the three lines that are new versus the earlier lab:
 
 ```bash
 cat manifests/10-notes-api.yaml | grep -A6 volumeMounts
@@ -243,7 +243,7 @@ kubectl delete ns notes-api
 
 ---
 
-*Next: **L11 — the three probes** (`startupProbe`, `readinessProbe`, `livenessProbe`). Watch the
+*Next: **the three probes** (`startupProbe`, `readinessProbe`, `livenessProbe`). Watch the
 survival demo closely and you'll catch a gap: the replacement Pod reports `Running` — and gets traffic
 — a few seconds *before* the app has finished loading `notes.json` off the PVC and can actually answer.
 **`Running` is not the same as `Ready`.** That's the next pain.*

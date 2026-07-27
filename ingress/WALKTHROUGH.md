@@ -1,4 +1,4 @@
-# L08 — Ingress: one door for the whole cluster
+# Ingress: one door for the whole cluster
 
 **Do this yourself.** Every step has the command to run, the output you should see, and a
 plain-English "what just happened". If your output matches, you understood it. Take your time.
@@ -180,5 +180,5 @@ kubectl delete ns notes-api
 
 ---
 
-*Next: **L09 — ConfigMaps & Secrets.** Right now the app's settings are baked into the image; next
+*Next: **ConfigMaps & Secrets.** Right now the app's settings are baked into the image; next
 you'll pull them out so you can change them without rebuilding anything.*

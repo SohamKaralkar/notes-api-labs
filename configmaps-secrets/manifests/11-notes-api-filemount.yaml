@@ -1,0 +1,52 @@
+# 11-notes-api-filemount.yaml — the SAME notes-config / notes-secret, consumed as FILES.
+#
+# Apply this OVER 10-notes-api.yaml (same Deployment name) to show, on ONE Pod:
+#   env vars FREEZE  (copied once at execve — a ConfigMap edit needs `rollout restart`)
+#   mounted files FLOW (the kubelet re-syncs the projected files ~every minute, no restart)
+# The env: block is kept so you can compare both on the same Pod.
+#
+# SAFETY: local kind cluster only (kind-local-cluster). Never apply to prod.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notes-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: notes-api
+  template:
+    metadata:
+      labels:
+        app: notes-api
+    spec:
+      containers:
+      - name: web
+        image: ghcr.io/sohamkaralkar/notes-api:0.2.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8080
+        env:                                   # unchanged — the env-var wiring (these FREEZE)
+        - name: LOG_LEVEL
+          valueFrom:
+            configMapKeyRef: { name: notes-config, key: log_level }
+        - name: GREETING
+          valueFrom:
+            configMapKeyRef: { name: notes-config, key: greeting }
+        - name: API_KEY
+          valueFrom:
+            secretKeyRef: { name: notes-secret, key: api_key }
+        volumeMounts:                          # NEW — the SAME objects, now ALSO mounted as files
+        - name: config                         #   each ConfigMap key -> a file in /etc/notes-config/
+          mountPath: /etc/notes-config
+          readOnly: true
+        - name: secret                         #   each Secret key -> a file in /etc/notes-secret/ (tmpfs / RAM)
+          mountPath: /etc/notes-secret
+          readOnly: true
+      volumes:
+      - name: config
+        configMap:
+          name: notes-config                   # mount the whole ConfigMap (whole-dir mount = live updates)
+      - name: secret
+        secret:
+          secretName: notes-secret

@@ -1,4 +1,3 @@
-# L09 — same Ingress as L08, unchanged. notes.localhost -> notes-api.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -14,5 +13,15 @@ spec:
         backend:
           service:
             name: notes-api
+            port:
+              number: 80
+  - host: hello.localhost
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: helloworld
             port:
               number: 80

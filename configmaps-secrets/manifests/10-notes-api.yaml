@@ -1,6 +1,4 @@
-# L09 — notes-api v0.2.0: now reads config from env. LOG_LEVEL + GREETING come
-# from the ConfigMap, API_KEY from the Secret. Same Service as L08 (unchanged).
-# replicas: 1 — the app is single-instance (notes still in memory until L10).
+
 apiVersion: apps/v1
 kind: Deployment
 metadata:

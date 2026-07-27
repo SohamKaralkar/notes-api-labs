@@ -1,5 +1,3 @@
-# L08 homework — a second app, to prove "one controller, many rules".
-# hashicorp/http-echo just replies with fixed text; no app to write.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
