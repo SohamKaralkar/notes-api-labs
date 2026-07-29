@@ -1,4 +1,4 @@
-# L09 — same Ingress as L08, unchanged. notes.localhost -> notes-api.
+# same Ingress as the Ingress lab, unchanged. notes.localhost -> notes-api.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

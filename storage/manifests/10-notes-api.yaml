@@ -1,4 +1,4 @@
-# L10 — notes-api v0.3.0: now persists. DATA_DIR=/data points at the mounted
+# notes-api v0.3.0: now persists. DATA_DIR=/data points at the mounted
 # PVC, so notes are written to /data/notes.json and survive Pod restarts.
 # strategy: Recreate — a single-replica app on a ReadWriteOnce volume should not
 # run two Pods at once; Recreate avoids overlapping mounts during a rollout.

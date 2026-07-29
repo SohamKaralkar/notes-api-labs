@@ -43,6 +43,10 @@ lecture, each building on the last:
 1. **ingress/** — Ingress
 2. **configmaps-secrets/** — ConfigMaps & Secrets
 3. **storage/** — Storage (PersistentVolumes & PVCs)
+4. **probes/** — Probes
+5. **rolling-updates/** — Rolling updates
+6. **resources/** — Resources & limits
+7. **autoscaling/** — Autoscaling (HPA)
 
 ## Each lecture
 
@@ -73,6 +77,10 @@ guided version — but do the `WALKTHROUGH.md` by hand too; typing it yourself i
 | **ingress/** | ghcr.io/sohamkaralkar/notes-api:0.1.0 | the base app behind an Ingress |
 | **configmaps-secrets/** | ghcr.io/sohamkaralkar/notes-api:0.2.0 | reads config from a ConfigMap + Secret |
 | **storage/** | ghcr.io/sohamkaralkar/notes-api:0.3.0 | persists notes to a volume |
+| **probes/** | ghcr.io/sohamkaralkar/notes-api:0.4.0 | health endpoints (/healthz, /ready) |
+| **rolling-updates/** | ghcr.io/sohamkaralkar/notes-api:0.5.0 → 0.6.0 | the rolling-update target |
+| **resources/** | ghcr.io/sohamkaralkar/notes-api:0.6.0 | /work (CPU) + /mem (memory) for limits |
+| **autoscaling/** | ghcr.io/sohamkaralkar/notes-api:0.6.0 | same app, driven by an autoscaler |
 
 
 ## The four debugging commands (the actual interview skill)

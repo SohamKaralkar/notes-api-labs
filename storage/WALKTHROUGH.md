@@ -100,7 +100,7 @@ could never reach its own data. **A lone PVC on this class is *supposed* to be P
 ## Step 4 — hand over the ticket, and the coat appears
 
 Now apply the consumer — the Deployment (`ghcr.io/sohamkaralkar/notes-api:0.3.0`, which persists) and the same Ingress.
-Look at the three lines that are new versus the earlier lab:
+Look at the three lines that are new versus the Config lab:
 
 ```bash
 cat manifests/10-notes-api.yaml | grep -A6 volumeMounts

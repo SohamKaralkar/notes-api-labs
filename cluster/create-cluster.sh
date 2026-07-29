@@ -27,7 +27,7 @@ kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/cont
 kubectl wait -n ingress-nginx --for=condition=ready pod \
   --selector=app.kubernetes.io/component=controller --timeout=180s
 
-echo "==> installing metrics-server (needed for L13 'kubectl top' + L14 autoscaling)..."
+echo "==> installing metrics-server (needed for 'kubectl top' + autoscaling)..."
 kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.7.2/components.yaml
 # kind's kubelet serves a self-signed cert, so metrics-server must skip TLS verify or it scrapes nothing:
 kubectl patch deploy metrics-server -n kube-system --type=json \

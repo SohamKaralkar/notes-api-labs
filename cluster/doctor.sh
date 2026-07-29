@@ -193,14 +193,14 @@ check_addons() {
   if $KC get ingressclass nginx >/dev/null 2>&1; then
     if $KC -n ingress-nginx get pods -l app.kubernetes.io/component=controller --no-headers 2>/dev/null | grep -q 'Running'; then
       ok "ingress-nginx controller Running"
-    else bad "ingress-nginx installed but controller not Running (every L08+ curl 404s)"; flag ingress-bad; fi
-  else bad "ingress-nginx NOT installed (L08+ won't route)"; flag ingress-missing; fi
+    else bad "ingress-nginx installed but controller not Running (every ingress route 404s)"; flag ingress-bad; fi
+  else bad "ingress-nginx NOT installed (ingress won't route)"; flag ingress-missing; fi
 
   if $KC -n kube-system get deploy metrics-server >/dev/null 2>&1; then
     if $KC -n kube-system get deploy metrics-server -o "jsonpath={.status.readyReplicas}" 2>/dev/null | grep -qE '[1-9]'; then
       ok "metrics-server ready"
-    else warn "metrics-server present but not ready ('kubectl top' blank in L13/L14)"; flag metrics-bad; fi
-  else warn "metrics-server NOT installed (L13/L14 need it)"; flag metrics-missing; fi
+    else warn "metrics-server present but not ready ('kubectl top' blank; autoscaling can't scale)"; flag metrics-bad; fi
+  else warn "metrics-server NOT installed (needed for 'kubectl top' + autoscaling)"; flag metrics-missing; fi
 }
 
 check_port_and_extras() {

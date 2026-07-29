@@ -1,0 +1,18 @@
+# config & secret. The ConfigMap holds non-secret settings; the Secret
+# holds the (placeholder) API key. NEVER commit a real secret value — this is a
+# class demo. base64 in a Secret is ENCODING, not encryption (the Config lab's whole point).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: notes-config
+data:
+  log_level: "info"
+  greeting: "notes-api running"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: notes-secret
+type: Opaque
+stringData:
+  api_key: "sk-DEMO-12345"

@@ -1,0 +1,18 @@
+# same Ingress as the Ingress lab, unchanged. notes.localhost -> notes-api.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: notes-api
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: notes.localhost
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: notes-api
+            port:
+              number: 80

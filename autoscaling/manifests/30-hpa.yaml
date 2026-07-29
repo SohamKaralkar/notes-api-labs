@@ -1,0 +1,28 @@
+# HorizontalPodAutoscaler (autoscaling/v2). Scales notes-api on CPU:
+# utilisation = usage / requests.cpu(100m). Target 50% → under load each pod's
+# /work pushes CPU well past 50% of its request, so the HPA adds replicas.
+#
+# behavior.scaleDown shortens the default 5-min stabilization window to 15s so
+# the demo shows scale-DOWN in class without a long wait. In production you'd
+# keep it long (avoid flapping); this is a teaching tuning.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: notes-api
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: notes-api
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 50
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 15

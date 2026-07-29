@@ -27,7 +27,7 @@ say "Pending. No volume, no capacity. It is NOT broken — this is WaitForFirstC
 say "The storage is node-local, so the cloakroom waits to learn which node the Pod lands on before making the coat. A lone PVC on this class is SUPPOSED to be Pending."
 
 step "Hand over the ticket — the consumer makes the coat appear"
-say "The Deployment (v0.3.0) sets DATA_DIR=/data, mounts a volume there, and sources it from the notes-data PVC. Look at the three lines that are new versus the earlier lab:"
+say "The Deployment (v0.3.0) sets DATA_DIR=/data, mounts a volume there, and sources it from the notes-data PVC. Look at the three lines that are new versus the Config lab:"
 run 'cat manifests/10-notes-api.yaml | grep -A6 volumeMounts'
 run 'kubectl apply -f manifests/10-notes-api.yaml -f manifests/20-ingress.yaml'
 run 'kubectl rollout status deploy/notes-api --timeout=90s'

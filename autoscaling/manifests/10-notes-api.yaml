@@ -1,0 +1,56 @@
+# notes-api v0.6.0 for HPA. NOTE: no static `replicas` field here — once
+# an HPA targets this Deployment, the HPA owns the replica count. Hard-coding
+# replicas and re-applying would fight the HPA (flapping). The HPA's minReplicas
+# is the floor instead. requests.cpu:100m is the HPA's denominator (util = use/request).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notes-api
+spec:
+  selector:
+    matchLabels:
+      app: notes-api
+  template:
+    metadata:
+      labels:
+        app: notes-api
+    spec:
+      containers:
+      - name: web
+        image: ghcr.io/sohamkaralkar/notes-api:0.6.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8080
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        env:
+        - { name: LOG_LEVEL, valueFrom: { configMapKeyRef: { name: notes-config, key: log_level } } }
+        - { name: GREETING,  valueFrom: { configMapKeyRef: { name: notes-config, key: greeting } } }
+        - { name: API_KEY,   valueFrom: { secretKeyRef:    { name: notes-secret, key: api_key } } }
+        - { name: DATA_DIR,  value: "/data" }
+        startupProbe:   { httpGet: { path: /healthz, port: 8080 }, periodSeconds: 5,  failureThreshold: 24 }
+        readinessProbe: { httpGet: { path: /ready,   port: 8080 }, periodSeconds: 3,  failureThreshold: 2, successThreshold: 1 }
+        livenessProbe:  { httpGet: { path: /healthz, port: 8080 }, periodSeconds: 10, failureThreshold: 3 }
+        volumeMounts:
+        - { name: data, mountPath: /data }
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: notes-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notes-api
+spec:
+  type: ClusterIP
+  selector:
+    app: notes-api
+  ports:
+  - port: 80
+    targetPort: 8080
