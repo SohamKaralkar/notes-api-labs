@@ -64,8 +64,9 @@ curl -H 'Host: notes.localhost' http://localhost:8080/       # reach the app, no
 
 Reset between lectures: `kubectl delete ns notes-api` (then recreate it).
 
-**Prefer to watch it run first?** From the repo root, `bash demo.sh ingress` (or `configmaps-secrets`,
-`storage`) plays that lecture beat-by-beat: it shows each command, waits for you to press ENTER, then
+**Prefer to watch it run first?** From the repo root, `bash demo.sh <topic>` plays that lecture
+beat-by-beat — pass the lecture's **folder name** (e.g. `bash demo.sh ingress`, `bash demo.sh storage`),
+**not** a number. It shows each command, waits for you to press ENTER, then
 runs it and prints the output with a one-line explanation. It refuses to run against anything but your
 local `kind-local-cluster`, so it can never touch another cluster. Use it when you're stuck or want the
 guided version — but do the `WALKTHROUGH.md` by hand too; typing it yourself is what builds the muscle.
