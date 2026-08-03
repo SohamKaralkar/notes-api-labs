@@ -1,0 +1,724 @@
+<!doctype html>
+<!-- the Rolling-updates lab · Rolling updates & rollback — diagrams. Self-contained, offline. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>the Rolling-updates lab · Rolling Updates</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Ctext%20y='.9em'%20font-size='88'%3E%F0%9F%94%84%3C/text%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem('l12-theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<style>
+  /* ============================ TOKENS ============================ */
+  :root{
+    --paper:#eef1f4; --surface:#ffffff; --surface-2:#f5f8fa; --sunken:#eaeef2;
+    --ink:#172029; --ink-2:#3d4a57; --muted:#65727f; --faint:#8b97a3;
+    --hair:#dbe1e8; --hair-2:#c6cfd9;
+
+    --old:#5b6672;    --old-tint:#eceff2; --old-line:#cdd4db; --old-ink:#454e57;   /* OLD version / old ReplicaSet / draining */
+    --new:#2a9d63;    --new-tint:#e5f4ec; --new-line:#bde3cd; --new-ink:#1e7b4c;   /* NEW version / new ReplicaSet / Ready / go */
+    --warn:#bd7d18;   --warn-tint:#f9f0dd; --warn-line:#ecd8b4; --warn-ink:#8f5f11; /* not Ready / booting / stalled roll */
+    --danger:#e0474c; --danger-tint:#fdecec; --danger-line:#f6cccd; --danger-ink:#c1343a; /* outage / broken image */
+
+    --shadow: 0 1px 2px rgba(20,30,42,.05), 0 10px 26px -14px rgba(20,30,42,.22);
+    --shadow-lg: 0 2px 6px rgba(20,30,42,.07), 0 26px 54px -24px rgba(20,30,42,.30);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+    --paper:#0d141d; --surface:#141d28; --surface-2:#18222f; --sunken:#0f1721;
+    --ink:#e6edf4; --ink-2:#b7c3cf; --muted:#8494a2; --faint:#657483;
+    --hair:#253243; --hair-2:#324256;
+    --old:#94a0ac;    --old-tint:#1b232d; --old-line:#333f4b; --old-ink:#aab5c0;
+    --new:#48c98a;    --new-tint:#0e2418; --new-line:#1d4a32; --new-ink:#71dba5;
+    --warn:#e6ad52;   --warn-tint:#2c2109; --warn-line:#523c14; --warn-ink:#f2c878;
+    --danger:#ff6b6f; --danger-tint:#301416; --danger-line:#5a2528; --danger-ink:#ff9497;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 30px -16px rgba(0,0,0,.6);
+    --shadow-lg: 0 2px 8px rgba(0,0,0,.35), 0 28px 60px -24px rgba(0,0,0,.7);
+  }}
+  :root[data-theme="dark"]{
+    --paper:#0d141d; --surface:#141d28; --surface-2:#18222f; --sunken:#0f1721;
+    --ink:#e6edf4; --ink-2:#b7c3cf; --muted:#8494a2; --faint:#657483;
+    --hair:#253243; --hair-2:#324256;
+    --old:#94a0ac;    --old-tint:#1b232d; --old-line:#333f4b; --old-ink:#aab5c0;
+    --new:#48c98a;    --new-tint:#0e2418; --new-line:#1d4a32; --new-ink:#71dba5;
+    --warn:#e6ad52;   --warn-tint:#2c2109; --warn-line:#523c14; --warn-ink:#f2c878;
+    --danger:#ff6b6f; --danger-tint:#301416; --danger-line:#5a2528; --danger-ink:#ff9497;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 30px -16px rgba(0,0,0,.6);
+    --shadow-lg: 0 2px 8px rgba(0,0,0,.35), 0 28px 60px -24px rgba(0,0,0,.7);
+  }
+
+  /* ============================ BASE ============================ */
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth; scroll-padding-top:66px; -webkit-text-size-adjust:100%}
+  body{margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans);
+    font-size:17px; line-height:1.5; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility}
+  :focus-visible{outline:2.5px solid var(--new); outline-offset:3px; border-radius:4px}
+  ::selection{background:var(--new); color:#fff}
+  .mono{font-family:var(--mono)}
+
+  /* ============================ TOP BAR ============================ */
+  .bar{position:sticky; top:0; z-index:40; background:color-mix(in srgb,var(--paper) 88%, transparent);
+    backdrop-filter:blur(9px); border-bottom:1px solid var(--hair)}
+  .bar-in{max-width:1140px; margin:0 auto; padding:9px clamp(14px,3vw,26px); display:flex; align-items:center; gap:16px}
+  .brand{font-family:var(--mono); font-weight:650; font-size:14px; white-space:nowrap; letter-spacing:-.01em}
+  .brand .l{color:var(--new-ink)}
+  .idx{display:flex; gap:5px; overflow-x:auto; scrollbar-width:none; flex:1; padding:2px 0}
+  .idx::-webkit-scrollbar{display:none}
+  .idx a{flex:0 0 auto; font-family:var(--mono); font-size:13px; color:var(--muted); text-decoration:none;
+    width:30px; height:30px; display:grid; place-items:center; border-radius:9px; border:1px solid var(--hair); white-space:nowrap}
+  .idx a:hover{background:var(--surface-2); color:var(--ink); border-color:var(--hair-2)}
+  .idx a.on{background:var(--new-tint); color:var(--new-ink); border-color:var(--new-line)}
+  .idx a .n{opacity:.85}
+  .tbtn{flex:0 0 auto; font-family:var(--mono); font-size:12px; cursor:pointer; color:var(--ink-2);
+    background:var(--surface); border:1px solid var(--hair-2); border-radius:999px; padding:6px 11px}
+  .tbtn:hover{border-color:var(--muted); color:var(--ink)}
+
+  /* ============================ FIGURE ============================ */
+  .deck{max-width:1140px; margin:0 auto; padding:22px clamp(16px,4vw,40px) 56px}
+  .dfig{scroll-margin-top:66px; margin:26px 0; padding:clamp(20px,3vw,34px); border-radius:18px;
+    background:var(--surface); border:1px solid var(--hair); box-shadow:var(--shadow)}
+  .dfig-head{display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:4px}
+  .dfig-num{font-family:var(--mono); font-weight:700; font-size:13px; color:#fff; background:var(--ink);
+    width:26px; height:26px; border-radius:8px; display:grid; place-items:center; flex:0 0 auto}
+  .dfig h2{font-family:var(--mono); font-weight:650; font-size:clamp(17px,2.4vw,23px);
+    letter-spacing:-.015em; line-height:1.2; margin:0; text-wrap:balance}
+  .dfig-cap{color:var(--muted); font-size:14px; margin:14px 0 0; max-width:82ch; line-height:1.5}
+  .dfig-cap b{color:var(--ink-2)}
+  .dbody{margin-top:20px}
+
+  /* ---- object box (a k8s resource) ---- */
+  .obj{border:1.5px solid var(--hair-2); border-radius:12px; background:var(--surface-2); overflow:hidden; min-width:0}
+  .obj.old{border-color:var(--old-line)} .obj.new{border-color:var(--new-line)}
+  .obj.warn{border-color:var(--warn-line)} .obj.bad{border-color:var(--danger-line)}
+  .obj-h{font-family:var(--mono); font-weight:650; font-size:13px; padding:9px 13px; border-bottom:1px solid var(--hair);
+    background:var(--surface); display:flex; gap:8px; align-items:center}
+  .obj.old .obj-h{color:var(--old-ink); background:var(--old-tint)}
+  .obj.new .obj-h{color:var(--new-ink); background:var(--new-tint)}
+  .obj.warn .obj-h{color:var(--warn-ink); background:var(--warn-tint)}
+  .obj.bad .obj-h{color:var(--danger-ink); background:var(--danger-tint)}
+  .obj-h .kind{opacity:.7; font-weight:600}
+  .kv{display:flex; gap:10px; padding:7px 13px; font-family:var(--mono); font-size:13px; border-top:1px solid var(--hair)}
+  .kv:first-of-type{border-top:0}
+  .kv .k{color:var(--muted); min-width:86px} .kv .v{color:var(--ink)}
+
+  /* ---- flow + arrows ---- */
+  .flow{display:flex; flex-wrap:wrap; align-items:center; gap:10px; justify-content:center}
+  .stage{flex:1 1 210px; min-width:0; display:flex; flex-direction:column; gap:9px}
+  .stage-lab{font-family:var(--mono); font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); font-weight:650}
+  .stage-sub{font-size:12px; color:var(--muted); font-style:italic}
+  .arr{flex:0 0 auto; display:flex; flex-direction:column; align-items:center; gap:4px; color:var(--muted); padding:0 2px}
+  .arr .al{font-family:var(--mono); font-size:10.5px; color:var(--muted); white-space:nowrap; background:var(--sunken); padding:2px 7px; border-radius:6px; text-align:center}
+  .arr .ag::before{content:"\27F6"; font-size:22px; line-height:1; color:var(--new)}
+  .arr.v{flex-direction:column; padding:4px 0}
+  .arr.v .ag::before{content:"\2193"}
+
+  /* ---- split / trio / panes ---- */
+  .split{display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:stretch}
+  .trio{display:grid; grid-template-columns:repeat(3,1fr); gap:14px}
+  .pane{border:1.5px solid var(--hair-2); border-radius:14px; padding:18px; background:var(--surface-2); display:flex; flex-direction:column; gap:11px}
+  .pane.old{border-color:var(--old-line); background:var(--old-tint)}
+  .pane.new{border-color:var(--new-line); background:var(--new-tint)}
+  .pane.warn{border-color:var(--warn-line); background:var(--warn-tint)}
+  .pane.bad{border-color:var(--danger-line); background:var(--danger-tint)}
+  .pane-h{display:flex; align-items:center; gap:9px; font-family:var(--mono); font-weight:650; font-size:15px}
+  .pane.old .pane-h{color:var(--old-ink)} .pane.new .pane-h{color:var(--new-ink)}
+  .pane.warn .pane-h{color:var(--warn-ink)} .pane.bad .pane-h{color:var(--danger-ink)}
+  .pane-h .mk{width:24px; height:24px; border-radius:7px; display:grid; place-items:center; font-size:14px; color:#fff; flex:0 0 auto}
+  .pane.old .mk{background:var(--old)} .pane.new .mk{background:var(--new)}
+  .pane.warn .mk{background:var(--warn)} .pane.bad .mk{background:var(--danger)}
+  .pane ul{margin:0; padding:0; list-style:none; display:grid; gap:8px}
+  .pane li{font-size:14px; color:var(--ink-2); padding-left:17px; position:relative; line-height:1.42}
+  .pane li::before{content:""; position:absolute; left:2px; top:8px; width:6px; height:6px; border-radius:2px; background:currentColor; opacity:.5}
+  .pane .stamp{margin-top:auto; align-self:flex-start; font-family:var(--mono); font-weight:700; font-size:12.5px;
+    letter-spacing:.02em; padding:.5em .8em; border-radius:9px; border:1.5px solid}
+  .pane.old .stamp{color:var(--old-ink); border-color:var(--old)}
+  .pane.new .stamp{color:var(--new-ink); border-color:var(--new)}
+  .pane.warn .stamp{color:var(--warn-ink); border-color:var(--warn)}
+  .pane.bad .stamp{color:var(--danger-ink); border-color:var(--danger)}
+  .ana{font-size:12.5px; color:var(--muted); font-style:italic; border-top:1px dashed var(--hair-2); padding-top:9px; margin:2px 0 0}
+  .ana b{color:var(--ink-2); font-style:normal}
+  .reason{border:1.5px solid var(--hair-2); background:var(--surface); border-radius:12px; padding:15px}
+  .reason .rt{font-family:var(--mono); font-weight:700; font-size:13px; color:var(--ink-2); margin-bottom:6px}
+  .reason .rd{font-size:13.5px; color:var(--ink-2); line-height:1.45}
+
+  /* ============================ CLUSTER TOPOLOGY ============================ */
+  .topo{display:flex; flex-direction:column; align-items:stretch; gap:0; max-width:660px; margin:0 auto}
+  .node-box{border:1.5px solid var(--hair-2); border-radius:11px; background:var(--surface-2); padding:12px 15px;
+    font-family:var(--mono); font-size:13px; text-align:center; color:var(--ink)}
+  .node-box .sub{display:block; font-size:11px; color:var(--muted); margin-top:4px; font-family:var(--sans)}
+  .edge-bar{border:1.5px solid var(--hair-2); background:var(--surface-2); border-radius:11px; padding:11px 15px;
+    text-align:center; font-family:var(--mono); font-size:12.5px; color:var(--ink-2)}
+  .edge-bar .sub{display:block; font-size:11px; color:var(--muted); margin-top:3px; font-family:var(--sans)}
+  .cluster{position:relative; border:2px solid var(--hair-2); border-radius:16px; padding:28px 16px 18px; margin-top:14px; display:grid; gap:0}
+  .cluster::before{content:attr(data-label); position:absolute; top:-10px; left:16px; background:var(--surface);
+    padding:0 9px; font-family:var(--mono); font-size:11px; font-weight:650; letter-spacing:.07em; color:var(--ink-2)}
+  .ns{position:relative; border:1.5px dashed var(--hair-2); border-radius:13px; padding:26px 14px 15px; margin-top:14px}
+  .ns::before{content:attr(data-label); position:absolute; top:-10px; left:14px; background:var(--surface);
+    padding:0 8px; font-family:var(--mono); font-size:10.5px; font-weight:600; letter-spacing:.03em; color:var(--muted)}
+  .ns.old::before{color:var(--old-ink)} .ns.new::before{color:var(--new-ink)} .ns.bad::before{color:var(--danger-ink)}
+  .podrow{display:grid; grid-template-columns:repeat(3,1fr); gap:10px}
+  .pod{position:relative; border:1.5px solid var(--hair-2); background:var(--surface-2); border-radius:12px; padding:24px 13px 13px}
+  .pod::before{content:attr(data-label); position:absolute; top:-10px; left:13px; background:var(--surface);
+    padding:0 8px; font-family:var(--mono); font-size:10.5px; font-weight:650; letter-spacing:.03em; color:var(--muted)}
+  .pod.old{border-color:var(--old-line); background:var(--old-tint)} .pod.old::before{color:var(--old-ink)}
+  .pod.new{border-color:var(--new-line); background:var(--new-tint)} .pod.new::before{color:var(--new-ink)}
+  .pod.warn{border-color:var(--warn-line); background:var(--warn-tint)} .pod.warn::before{color:var(--warn-ink)}
+  .pod.bad{border-color:var(--danger-line); background:var(--danger-tint)} .pod.bad::before{color:var(--danger-ink)}
+  .ctr{border:1.5px solid var(--hair-2); background:var(--surface); border-radius:8px; padding:9px 12px;
+    font-family:var(--mono); font-size:12px; color:var(--ink); text-align:center}
+  .ctr .ci{color:var(--ink-2); font-weight:600}
+  .pod.old .ci{color:var(--old-ink)} .pod.new .ci{color:var(--new-ink)}
+  .pod.warn .ci{color:var(--warn-ink)} .pod.bad .ci{color:var(--danger-ink)}
+  .svc{border:1.5px solid var(--hair-2); background:var(--surface-2); border-radius:10px; padding:10px 13px;
+    font-family:var(--mono); font-size:12.5px; color:var(--ink-2); text-align:center; font-weight:600}
+  .recept{position:absolute; top:26px; right:14px; font-size:10.5px; font-style:italic; color:var(--muted); max-width:34%; text-align:right; line-height:1.3}
+  @media (max-width:560px){ .recept{position:static; text-align:left; max-width:none; margin-top:8px} }
+
+  /* ============================ ROLL TIMELINE (the Rolling-updates lab primitive) ============================ */
+  .roll{display:grid; gap:9px; margin-top:2px}
+  .rrow{display:grid; grid-template-columns:48px 1fr 1fr 78px; gap:12px; align-items:center;
+    padding:9px 13px; border:1px solid var(--hair); border-radius:12px; background:var(--surface-2)}
+  .rrow.head{background:transparent; border-color:transparent; padding:0 13px}
+  .rrow.head .rlab{font-size:10.5px; letter-spacing:.05em; text-transform:uppercase; color:var(--faint); font-weight:650}
+  .rrow.bad{background:var(--danger-tint); border-color:var(--danger-line)}
+  .rrow.peak{background:var(--new-tint); border-color:var(--new-line)}
+  .tlab{font-family:var(--mono); font-weight:700; font-size:12px; color:var(--muted); text-align:center}
+  .rack{display:flex; align-items:center; gap:9px; flex-wrap:wrap; min-width:0}
+  .rlab{font-family:var(--mono); font-size:11px; color:var(--muted)}
+  .pips{display:inline-flex; gap:4px; flex-wrap:wrap}
+  .pip{width:16px; height:16px; border-radius:4px; border:1.6px solid; flex:0 0 auto}
+  .pip.old{background:var(--old); border-color:var(--old)}
+  .pip.new{background:var(--new); border-color:var(--new)}
+  .pip.boot{background:var(--warn-tint); border-color:var(--warn)}
+  .pip.drain{background:var(--old-tint); border-color:var(--old); border-style:dashed}
+  .pip.gone{background:transparent; border-color:var(--hair-2); border-style:dashed}
+  .pip.bad{background:var(--danger-tint); border-color:var(--danger)}
+  .rtag{font-family:var(--mono); font-size:10px; color:var(--muted); background:var(--sunken);
+    border:1px solid var(--hair); padding:1px 6px; border-radius:5px; white-space:nowrap}
+  .rtag.warn{color:var(--warn-ink); background:var(--warn-tint); border-color:var(--warn-line)}
+  .rtag.new{color:var(--new-ink); background:var(--new-tint); border-color:var(--new-line)}
+  .rtag.bad{color:var(--danger-ink); background:var(--danger-tint); border-color:var(--danger-line)}
+  .rcount{font-family:var(--mono); font-weight:700; font-size:13px; text-align:center; color:var(--ink-2)}
+  .rcount .rn{font-size:17px}
+  .rcount.ok{color:var(--new-ink)} .rcount.bad{color:var(--danger-ink)}
+
+  /* ---- yaml-as-english ---- */
+  .yaml{border:1.5px solid var(--warn-line); border-radius:12px; overflow:hidden; background:var(--surface-2)}
+  .yrow{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0; border-top:1px solid var(--hair)}
+  .yrow:first-child{border-top:0}
+  .yrow .yc{font-family:var(--mono); font-size:12.5px; padding:9px 13px; color:var(--ink); border-right:1px solid var(--hair); overflow-x:auto}
+  .yrow .yc .kw{color:var(--warn-ink)}
+  .yrow .ye{font-size:13px; padding:9px 13px; color:var(--ink-2); line-height:1.4}
+  @media (max-width:560px){ .yrow{grid-template-columns:1fr} .yrow .yc{border-right:0; border-bottom:1px solid var(--hair)} }
+  .sentence{margin-top:14px; padding:13px 16px; border-radius:11px; background:var(--new-tint); border:1px solid var(--new-line);
+    color:var(--ink); font-size:14.5px; line-height:1.5}
+  .sentence b{color:var(--new-ink)}
+
+  /* ---- steps ---- */
+  .steps{display:grid; gap:11px}
+  .stp{display:grid; grid-template-columns:30px 1fr; gap:13px; align-items:start}
+  .stp .sn{font-family:var(--mono); font-weight:700; font-size:12px; width:30px; height:30px; border-radius:9px;
+    display:grid; place-items:center; background:var(--surface-2); border:1.5px solid var(--hair-2); color:var(--muted)}
+  .stp.warn .sn{border-color:var(--danger); color:var(--danger-ink); background:var(--danger-tint)}
+  .stp.fix .sn{border-color:var(--new); color:var(--new-ink); background:var(--new-tint)}
+  .stp .body{padding-top:3px}
+  .stp .cmd{font-family:var(--mono); font-size:13px; color:var(--ink); background:var(--sunken); border:1px solid var(--hair);
+    border-radius:8px; padding:5px 9px; display:inline-block; margin-bottom:5px}
+  .stp .res{font-size:14px; color:var(--ink-2)}
+  .stp .res .bad{color:var(--danger-ink); font-weight:650; font-family:var(--mono)}
+  .stp .res .good{color:var(--new-ink); font-weight:650; font-family:var(--mono)}
+  .verdict{margin-top:14px; padding:13px 15px; border-radius:11px; background:var(--ink); color:var(--paper); font-size:14.5px; line-height:1.5}
+  .verdict b{color:var(--new)}
+
+  /* ---- reveal ---- */
+  .reveal{display:flex; flex-wrap:wrap; align-items:center; gap:12px; justify-content:center}
+  .blob{font-family:var(--mono); font-size:clamp(14px,2.2vw,19px); font-weight:650; padding:16px 20px; border-radius:12px; text-align:center}
+  .blob.enc{background:var(--surface-2); border:1.5px solid var(--hair-2); color:var(--ink-2)}
+  .blob.plain{background:var(--danger-tint); border:1.5px solid var(--danger-line); color:var(--danger-ink)}
+  .blob.old{background:var(--old-tint); border:1.5px solid var(--old-line); color:var(--old-ink)}
+  .blob.new{background:var(--new-tint); border:1.5px solid var(--new-line); color:var(--new-ink)}
+  .blob small{display:block; font-family:var(--sans); font-weight:400; font-size:12px; color:var(--muted); margin-top:6px}
+
+  /* ---- alert / note ---- */
+  .alert{margin-top:16px; padding:14px 16px; border-radius:12px; border-left:4px solid var(--danger); background:var(--danger-tint); color:var(--ink); font-size:14.5px; line-height:1.5}
+  .alert b{color:var(--danger-ink)}
+  .alert.go{border-left-color:var(--new); background:var(--new-tint)} .alert.go b{color:var(--new-ink)}
+  .subtle{margin-top:12px; font-size:13px; color:var(--muted); line-height:1.5}
+  .subtle code{font-family:var(--mono); color:var(--ink-2)}
+
+  /* ---- summary table ---- */
+  .tw{overflow-x:auto; border:1px solid var(--hair-2); border-radius:13px}
+  table.sum{border-collapse:collapse; width:100%; min-width:560px; font-size:14.5px}
+  table.sum th,table.sum td{text-align:left; padding:12px 15px; border-bottom:1px solid var(--hair); vertical-align:top}
+  table.sum thead th{font-family:var(--mono); font-size:11px; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); background:var(--surface-2)}
+  table.sum tbody tr:last-child td{border-bottom:0}
+  table.sum td:first-child{font-family:var(--mono); font-weight:650; color:var(--new-ink); white-space:nowrap}
+  table.sum .how{color:var(--ink-2); font-family:var(--mono); font-size:13px}
+  .cold{margin-top:16px; padding:20px 22px; border-radius:14px; background:var(--ink); color:var(--paper); box-shadow:var(--shadow)}
+  .cold .cl{font-family:var(--mono); font-size:11px; letter-spacing:.13em; text-transform:uppercase; opacity:.55; margin-bottom:8px}
+  .cold .cq{font-size:clamp(15px,2.3vw,18px); line-height:1.55}
+  .cold .cq b{color:var(--new)}
+
+  /* ============================ RESPONSIVE / MOTION / PRINT ============================ */
+  @media (max-width:640px){
+    .split,.trio{grid-template-columns:1fr}
+    .flow{flex-direction:column; align-items:stretch}
+    .arr{flex-direction:row; justify-content:center; padding:2px 0}
+    .arr .ag::before{content:"\2193"}
+    .rrow{grid-template-columns:36px 1fr 1fr 52px; gap:8px; padding:8px 10px}
+    .pip{width:13px; height:13px}
+    .podrow{grid-template-columns:1fr}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important; scroll-behavior:auto!important}}
+  @media print{
+    .bar{display:none} html{scroll-padding-top:0}
+    body{background:#fff; color:#000; font-size:11pt}
+    .dfig{break-inside:avoid; box-shadow:none; border:1px solid #bbb; page-break-inside:avoid}
+    .cold,.verdict{-webkit-print-color-adjust:exact; print-color-adjust:exact}
+  }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="bar-in">
+    <span class="brand">the Rolling-updates lab · <span class="l">Rollouts</span></span>
+    <nav class="idx" id="idx" aria-label="Jump to diagram">
+      <a href="#d1" title="70 mph — change all four tyres without stopping"><span class="n">1</span></a>
+      <a href="#d2" title="The naive way — Recreate takes everything down"><span class="n">2</span></a>
+      <a href="#d3" title="The one rule — the new tyre grips before the old comes off"><span class="n">3</span></a>
+      <a href="#d4" title="Its name: RollingUpdate — the default you already had"><span class="n">4</span></a>
+      <a href="#d5" title="A Deployment owns ReplicaSets, not Pods"><span class="n">5</span></a>
+      <a href="#d6" title="The crossover — surge up, wait Ready, drain down"><span class="n">6</span></a>
+      <a href="#d7" title="The two knobs — maxSurge / maxUnavailable"><span class="n">7</span></a>
+      <a href="#d8" title="The rounding trap — floor vs ceil"><span class="n">8</span></a>
+      <a href="#d9" title="Watch the swap — 0.5.0 to 0.6.0"><span class="n">9</span></a>
+      <a href="#d10" title="A bad image fails safe"><span class="n">10</span></a>
+      <a href="#d11" title="Rollback — undo re-adopts the parked ReplicaSet"><span class="n">11</span></a>
+      <a href="#d12" title="On one screen"><span class="n">12</span></a>
+    </nav>
+    <button class="tbtn" id="tbtn" aria-label="Toggle theme"><span id="tico">◐</span> <span id="ttxt">Theme</span></button>
+  </div>
+</div>
+
+<div class="deck">
+
+  <!-- 1 · THE ANCHOR: 70 MPH, ALL FOUR TYRES, NO STOPPING -->
+  <figure class="dfig" id="d1">
+    <div class="dfig-head"><span class="dfig-num">1</span><h2>Change all four tyres — on a car doing 70</h2></div>
+    <div class="dbody">
+      <div class="node-box">ghcr.io/sohamkaralkar/notes-api:0.5.0 — live right now, serving real people <b>this very second</b><span class="sub">Product wants 0.6.0 in production. The new code works, it's perfect — and it has to replace something that is already carrying load.</span></div>
+      <div class="verdict" style="margin-top:16px">Simple question, and the whole lecture hangs on it: <b>how does the new code replace the old code on a cluster that is serving traffic this very second?</b></div>
+      <p class="ana" style="margin-top:16px">Picture the hardest version of that in the physical world: <b>a car doing 70 on the motorway, and you have to change all four tyres — without stopping.</b></p>
+      <div class="split" style="margin-top:16px">
+        <div class="pane new">
+          <div class="pane-h"><span class="mk">✓</span> Stop the car first</div>
+          <ul>
+            <li>jack it up, take your time, swap all four</li>
+            <li>no wheel ever comes off at speed</li>
+            <li>technically the <b>easiest</b> possible deploy</li>
+          </ul>
+          <span class="stamp">EASY — AND FORBIDDEN</span>
+        </div>
+        <div class="pane bad">
+          <div class="pane-h"><span class="mk">✕</span> …but stopping is the one thing you may not do</div>
+          <ul>
+            <li>stopping = <b>downtime</b></li>
+            <li>a dead page, a spinning tab</li>
+            <li>a customer who came to your shop and found <b>the shutters down</b></li>
+          </ul>
+          <span class="stamp">DOWNTIME</span>
+        </div>
+      </div>
+      <div class="alert"><b>Hold this picture for the whole hour:</b> swap every tyre while the car keeps rolling. Every object, every knob and every failure today is one piece of that single manoeuvre.</div>
+      <p class="dfig-cap">The hard part was never writing <span class="mono">0.6.0</span> — it's the <b>changeover</b>. Everything from here answers one question: how do you get a new wheel bearing load <em>before</em> you take the old one off? Figure 3 is the rule that makes it safe; figure 6 is the machine that carries it out.</p>
+    </div>
+  </figure>
+
+  <!-- 2 · RECREATE = OUTAGE -->
+  <figure class="dfig" id="d2">
+    <div class="dfig-head"><span class="dfig-num">2</span><h2>The naive way jacks the whole car up</h2></div>
+    <div class="dbody">
+      <div class="roll">
+        <div class="rrow head">
+          <div class="rlab" style="text-align:center">time</div>
+          <div class="rlab">OLD Pods · running</div>
+          <div class="rlab">NEW Pods · booting</div>
+          <div class="rlab" style="text-align:center">Ready</div>
+        </div>
+        <div class="rrow">
+          <div class="tlab">T0</div>
+          <div class="rack"><span class="pips"><i class="pip old"></i><i class="pip old"></i><i class="pip old"></i></span></div>
+          <div class="rack"><span class="pips"><i class="pip gone"></i><i class="pip gone"></i><i class="pip gone"></i></span></div>
+          <div class="rcount ok"><span class="rn">3</span></div>
+        </div>
+        <div class="rrow bad">
+          <div class="tlab">T1</div>
+          <div class="rack"><span class="pips"><i class="pip gone"></i><i class="pip gone"></i><i class="pip gone"></i></span><span class="rtag bad">all deleted first</span></div>
+          <div class="rack"><span class="pips"><i class="pip boot"></i><i class="pip boot"></i><i class="pip boot"></i></span><span class="rtag warn">still booting</span></div>
+          <div class="rcount bad"><span class="rn">0</span></div>
+        </div>
+        <div class="rrow">
+          <div class="tlab">T2</div>
+          <div class="rack"><span class="pips"><i class="pip gone"></i><i class="pip gone"></i><i class="pip gone"></i></span></div>
+          <div class="rack"><span class="pips"><i class="pip new"></i><i class="pip new"></i><i class="pip new"></i></span></div>
+          <div class="rcount ok"><span class="rn">3</span></div>
+        </div>
+      </div>
+      <div class="alert"><b>Every deploy is an outage</b> — for exactly as long as the new Pod takes to boot. Across the whole of <b>T1</b> the Service has <b>zero Ready backends</b>: kube-proxy has nothing to route to, so every request is a connection-refused or a <span class="mono">503</span> from the Ingress.</div>
+      <p class="dfig-cap"><span class="mono">strategy: Recreate</span> — the setting you walked out of the Probes lab with — means <b>delete every old Pod, then create the new ones.</b> That is jacking the whole car up: all four tyres off before a single new one goes on. And the Probes lab taught you a Pod is never Ready the instant it starts — the readiness probe holds it out of traffic until the app can actually serve, so the gap is guaranteed.</p>
+    </div>
+  </figure>
+
+  <!-- 3 · THE ONE RULE -->
+  <figure class="dfig" id="d3">
+    <div class="dfig-head"><span class="dfig-num">3</span><h2>The one rule: the new tyre grips before the old comes off</h2></div>
+    <div class="dbody">
+      <div class="flow">
+        <div class="stage">
+          <div class="stage-lab">1 · mount alongside</div>
+          <div class="obj warn"><div class="obj-h"><span class="kind">new Pod</span> ghcr.io/sohamkaralkar/notes-api:0.6.0</div><div class="kv"><span class="k">status</span><span class="v">booting · not Ready</span></div></div>
+          <div class="stage-sub">the fresh tyre, spinning up</div>
+        </div>
+        <div class="arr"><span class="al">/ready → Ready=True</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="stage">
+          <div class="stage-lab">2 · the thumbs-up</div>
+          <div class="obj new"><div class="obj-h"><span class="kind">new Pod</span> ghcr.io/sohamkaralkar/notes-api:0.6.0</div><div class="kv"><span class="k">status</span><span class="v">Ready · in endpoints</span></div></div>
+          <div class="stage-sub">readiness probe: “holding the road”</div>
+        </div>
+        <div class="arr"><span class="al">only now</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="stage">
+          <div class="stage-lab">3 · pull the worn one</div>
+          <div class="obj old"><div class="obj-h"><span class="kind">old Pod</span> ghcr.io/sohamkaralkar/notes-api:0.5.0</div><div class="kv"><span class="k">status</span><span class="v">terminating</span></div></div>
+          <div class="stage-sub">the road never lost a wheel</div>
+        </div>
+      </div>
+      <div class="verdict">The whole machine obeys <b>one rule:</b> never remove an old Pod until a new Pod’s readiness probe has reported <b>Ready</b>.</div>
+      <div class="split" style="margin-top:16px">
+        <div class="pane new"><div class="pane-h"><span class="mk">✓</span> an earlier lab · the Service routes only to Ready</div><ul><li>a Service’s endpoints list holds <b>only Pods whose <span class="mono">Ready</span> is True</b></li><li>kube-proxy never forwards to a not-Ready Pod</li></ul></div>
+        <div class="pane warn"><div class="pane-h"><span class="mk">≈</span> the Probes lab · your probe computes Ready</div><ul><li>the kubelet flips <span class="mono">Ready</span> to True only once <span class="mono">/ready</span> answers</li><li>no probe → “Ready” means “the process started” — a lie</li></ul></div>
+      </div>
+      <p class="dfig-cap">Today’s lesson adds <b>no new health signal.</b> The mechanic’s thumbs-up <em>is</em> the readiness probe; the rolling update is just the machine that waits for it. That is why probes came first — strip the probe and the machine tears down a good Pod for one that only looks alive.</p>
+    </div>
+  </figure>
+
+  <!-- 4 · WHAT WE WANT, AND ITS NAME -->
+  <figure class="dfig" id="d4">
+    <div class="dfig-head"><span class="dfig-num">4</span><h2>Its name: <span class="mono" style="font-size:.85em">RollingUpdate</span> — and you already had it</h2></div>
+    <div class="dbody">
+      <div class="reveal">
+        <div class="blob old">OVERLAP<small>bring the fresh tyre up alongside the worn one</small></div>
+        <div class="arr"><span class="al">then</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob enc">CONFIRM<small>wait for Ready — it is holding the road</small></div>
+        <div class="arr"><span class="al">only then</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob new">REMOVE<small>peel the worn one off</small></div>
+      </div>
+      <div class="sentence">A <b>rolling update</b> brings up new Pods and waits for each one to become <b>Ready</b> before it removes an old Pod — so the Service always has enough Ready backends to keep serving while the version changes underneath it.</div>
+      <div class="alert go"><b>You install nothing to get this.</b> <span class="mono">spec.strategy</span> already defaults to <span class="mono">type: RollingUpdate</span>. Today we are not <em>adding</em> the behaviour — we are making its two safety knobs <b>explicit</b>, and bumping <span class="mono">replicas</span> from 1 to 3 so the behaviour has room to mean something. <em>You cannot roll a single tyre gradually — you need more than one wheel on the road.</em></div>
+      <div class="steps" style="margin-top:18px">
+        <div class="stp">
+          <div class="sn">1</div>
+          <div class="body"><span class="cmd">kubectl rollout status deploy/notes-api --timeout=120s</span><div class="res">Blocks until all <b>3</b> Pods are Ready — via the readiness probe → <span class="good">successfully rolled out</span>. That is the starting line, not a formality.</div></div>
+        </div>
+        <div class="stp">
+          <div class="sn">2</div>
+          <div class="body"><span class="cmd">curl -s -H 'Host: notes.localhost' http://localhost:8080/version</span><div class="res">→ <span class="good">0.5.0</span> — the string we are about to watch flip.</div></div>
+        </div>
+      </div>
+      <p class="subtle"><b>Honest teaching choice — say it out loud.</b> <span class="mono">0.6.0</span> is <b>behaviour-identical</b> to <span class="mono">0.5.0</span>; the only difference is <span class="mono">__version__ = "0.6.0"</span>. That is deliberate — it strips away “new features” so the demo isolates the rollout <em>mechanism</em>: the crossover, the safety, the failure, with nothing else moving. In real life <span class="mono">0.6.0</span> would carry actual changes; here it is a clean marker so the room watches the <b>machine</b>, not the app. <b>And one caveat on <span class="mono">replicas: 3</span>:</b> three Pods over a single <span class="mono">ReadWriteOnce</span> PVC only works because <span class="mono">kind</span> is single-node — all three share that one node's volume. Multi-node, the others would stick in <span class="mono">ContainerCreating</span>; the real answer there is a StatefulSet with one PVC per replica.</p>
+      <p class="dfig-cap">That <span class="mono">/version</span> endpoint is the trick that makes a roll <b>visible</b>: it returns the version baked into the running image, so when the image changes, the string changes — no env trickery, real new code reporting its own name. It is what you will watch cross over in figure 9.</p>
+    </div>
+  </figure>
+
+  <!-- 5 · DEPLOYMENT OWNS REPLICASETS -->
+  <figure class="dfig" id="d5">
+    <div class="dfig-head"><span class="dfig-num">5</span><h2>A Deployment owns ReplicaSets, not Pods</h2></div>
+    <div class="dbody">
+      <div class="topo">
+        <div class="cluster" data-label="Deployment: notes-api">
+          <div class="ns old" data-label="ReplicaSet · hash-5f8 · ghcr.io/sohamkaralkar/notes-api:0.5.0">
+            <div class="podrow">
+              <div class="pod old" data-label="Pod"><div class="ctr"><span class="ci">web</span> · 0.5.0 · Ready</div></div>
+              <div class="pod old" data-label="Pod"><div class="ctr"><span class="ci">web</span> · 0.5.0 · Ready</div></div>
+              <div class="pod old" data-label="Pod"><div class="ctr"><span class="ci">web</span> · 0.5.0 · Ready</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="reveal" style="margin-top:18px">
+        <div class="blob old">1 ReplicaSet<small>ghcr.io/sohamkaralkar/notes-api:0.5.0 · 3 Pods</small></div>
+        <div class="arr"><span class="al">kubectl set image … web=ghcr.io/sohamkaralkar/notes-api:0.6.0</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob new">2 ReplicaSets<small>old parked at 0 &nbsp;+&nbsp; new scaling up</small></div>
+      </div>
+      <p class="dfig-cap">A Deployment never edits a ReplicaSet in place. It <b>hashes the new Pod template,</b> finds no ReplicaSet that matches, and <b>creates a second one</b> — parking the old ReplicaSet at zero replicas, <b>kept, not deleted.</b> You edit the Deployment; each ReplicaSet just keeps its own count. That parked rack at zero is the entire trick behind rollback later.</p>
+    </div>
+  </figure>
+
+  <!-- 6 · THE CROSSOVER -->
+  <figure class="dfig" id="d6">
+    <div class="dfig-head"><span class="dfig-num">6</span><h2>The crossover: surge one up, wait for Ready, drain one down</h2></div>
+    <div class="dbody">
+      <div class="roll">
+        <div class="rrow head">
+          <div class="rlab" style="text-align:center">time</div>
+          <div class="rlab">OLD rack · 0.5.0</div>
+          <div class="rlab">NEW rack · 0.6.0</div>
+          <div class="rlab" style="text-align:center">Ready</div>
+        </div>
+        <div class="rrow">
+          <div class="tlab">T0</div>
+          <div class="rack"><span class="pips"><i class="pip old"></i><i class="pip old"></i><i class="pip old"></i></span></div>
+          <div class="rack"><span class="pips"><i class="pip gone"></i><i class="pip gone"></i><i class="pip gone"></i></span></div>
+          <div class="rcount ok"><span class="rn">3</span></div>
+        </div>
+        <div class="rrow">
+          <div class="tlab">T1</div>
+          <div class="rack"><span class="pips"><i class="pip old"></i><i class="pip old"></i><i class="pip old"></i></span></div>
+          <div class="rack"><span class="pips"><i class="pip boot"></i><i class="pip gone"></i><i class="pip gone"></i></span><span class="rtag warn">surge +1 · waiting on /ready</span></div>
+          <div class="rcount ok"><span class="rn">3</span></div>
+        </div>
+        <div class="rrow peak">
+          <div class="tlab">T2</div>
+          <div class="rack"><span class="pips"><i class="pip old"></i><i class="pip old"></i><i class="pip old"></i></span></div>
+          <div class="rack"><span class="pips"><i class="pip new"></i><i class="pip gone"></i><i class="pip gone"></i></span><span class="rtag new">Ready → now safe to drain one old</span></div>
+          <div class="rcount ok"><span class="rn">4</span></div>
+        </div>
+        <div class="rrow">
+          <div class="tlab">T3</div>
+          <div class="rack"><span class="pips"><i class="pip old"></i><i class="pip old"></i><i class="pip drain"></i></span></div>
+          <div class="rack"><span class="pips"><i class="pip new"></i><i class="pip boot"></i><i class="pip gone"></i></span><span class="rtag">…repeat…</span></div>
+          <div class="rcount ok"><span class="rn">3</span></div>
+        </div>
+        <div class="rrow">
+          <div class="tlab">T·end</div>
+          <div class="rack"><span class="pips"><i class="pip gone"></i><i class="pip gone"></i><i class="pip gone"></i></span><span class="rtag">parked at 0 · rollback</span></div>
+          <div class="rack"><span class="pips"><i class="pip new"></i><i class="pip new"></i><i class="pip new"></i></span></div>
+          <div class="rcount ok"><span class="rn">3</span></div>
+        </div>
+      </div>
+      <div class="reveal" style="margin-top:16px">
+        <div class="blob old">0.5.0<small>before</small></div>
+        <div class="arr"><span class="al">during the roll</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob enc">0.5.0 · 0.6.0<small>a brief mix — round-robin across both racks</small></div>
+        <div class="arr"><span class="al">settles</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob new">0.6.0<small>after</small></div>
+      </div>
+      <p class="dfig-cap"><span class="mono">kubectl set image deploy/notes-api web=ghcr.io/sohamkaralkar/notes-api:0.6.0</span> writes <b>one field to etcd and returns instantly</b> — the Deployment controller runs this loop in the background. A Deployment is a state machine, not a script. <span class="mono">readyReplicas</span> never dips below 3 (briefly 4 at the surge peak) — never 2, never 1, never 0.</p>
+    </div>
+  </figure>
+
+  <!-- 7 · THE TWO KNOBS -->
+  <figure class="dfig" id="d7">
+    <div class="dfig-head"><span class="dfig-num">7</span><h2>The two knobs that size every batch</h2></div>
+    <div class="dbody">
+      <div class="split">
+        <div class="pane new">
+          <div class="pane-h"><span class="mk">+</span> maxSurge: 1</div>
+          <ul>
+            <li>how many <b>extra</b> Pods may exist <em>above</em> the desired count</li>
+            <li>with <span class="mono">replicas: 3</span> you may briefly run <b>4</b></li>
+            <li>the <b>spare tyres</b> you may rig up at once — bigger = faster, more peak resource</li>
+          </ul>
+          <span class="stamp">how many spares go ON</span>
+        </div>
+        <div class="pane warn">
+          <div class="pane-h"><span class="mk">−</span> maxUnavailable: 0</div>
+          <ul>
+            <li>how many Pods may be <b>not Ready</b> at any moment during the roll</li>
+            <li>at <b>0</b>, all three must stay Ready the whole time</li>
+            <li>the <b>floor</b> of good tyres bearing load — a new one must replace an old one’s grip first</li>
+          </ul>
+          <span class="stamp">how many good tyres come OFF</span>
+        </div>
+      </div>
+      <div class="yaml" style="margin-top:16px">
+        <div class="yrow"><div class="yc"><span class="kw">replicas:</span> 3</div><div class="ye">rolling means nothing with 1 Pod — you need room to overlap</div></div>
+        <div class="yrow"><div class="yc"><span class="kw">progressDeadlineSeconds:</span> 60</div><div class="ye">fail loudly if the roll stops making progress</div></div>
+        <div class="yrow"><div class="yc"><span class="kw">strategy.type:</span> RollingUpdate</div><div class="ye">the default — overlap, confirm Ready, then remove</div></div>
+        <div class="yrow"><div class="yc"><span class="kw">maxSurge:</span> 1</div><div class="ye">at most ONE spare rigged up (so up to 4 Pods briefly)</div></div>
+        <div class="yrow"><div class="yc"><span class="kw">maxUnavailable:</span> 0</div><div class="ye">NEVER fewer than 3 good tyres on the road</div></div>
+      </div>
+      <div class="sentence">“Roll one at a time; you may run one spare while you do it; and you may never let the count of Ready Pods fall below three.”</div>
+      <p class="dfig-cap"><span class="mono">maxSurge: 1, maxUnavailable: 0</span> is the <b>surge-first, never-go-below</b> setting: always bring a new Ready Pod up <em>before</em> taking an old one down. The cost is one Pod’s worth of extra CPU and memory during the roll; the benefit is <b>zero downtime at the Service layer</b> — kube-proxy is only ever told about Ready Pods, so it never forwards to a Pod that cannot serve.</p>
+    </div>
+  </figure>
+
+  <!-- 8 · THE ROUNDING TRAP -->
+  <figure class="dfig" id="d8">
+    <div class="dfig-head"><span class="dfig-num">8</span><h2>The rounding trap — the default is not a constant</h2></div>
+    <div class="dbody">
+      <div class="tw">
+        <table class="sum">
+          <thead><tr><th>replicas</th><th>maxUnavailable = floor(0.25·r)</th><th>maxSurge = ceil(0.25·r)</th><th>resolves to</th></tr></thead>
+          <tbody>
+            <tr><td>3</td><td class="how">floor(0.75) = 0</td><td class="how">ceil(0.75) = 1</td><td class="how">{0, 1} ◄ our config</td></tr>
+            <tr><td>4</td><td class="how">floor(1.00) = 1</td><td class="how">ceil(1.00) = 1</td><td class="how">{1, 1} ← capacity can dip</td></tr>
+            <tr><td>5</td><td class="how">floor(1.25) = 1</td><td class="how">ceil(1.25) = 2</td><td class="how">{1, 2}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="alert"><b>maxUnavailable rounds DOWN, maxSurge rounds UP.</b> At three replicas the <span class="mono">25%</span> default already resolves to <span class="mono">{0, 1}</span> — byte-for-byte the explicit config we wrote. The “dangerous default” warning only becomes true at <b>4 replicas and up,</b> where the floored <span class="mono">maxUnavailable</span> finally hits 1 and a Ready Pod can be pulled before its replacement is Ready.</div>
+      <p class="dfig-cap">So why pin the knobs if they equal the default at 3? Because the resolved behaviour <b>silently depends on the replica count, and that count changes.</b> Scale <span class="mono">notes-api</span> to 5 for a traffic spike and an unspecified strategy quietly becomes <span class="mono">{1, 2}</span> — no diff, no review, no warning. Pinning <span class="mono">maxSurge: 1, maxUnavailable: 0</span> makes the behaviour identical at 3 replicas and at 40.</p>
+    </div>
+  </figure>
+
+  <!-- 9 · WATCH THE SWAP -->
+  <figure class="dfig" id="d9">
+    <div class="dfig-head"><span class="dfig-num">9</span><h2>Watch the swap: <span class="mono" style="font-size:.85em">0.5.0 → 0.6.0</span></h2></div>
+    <div class="dbody">
+      <div class="steps">
+        <div class="stp">
+          <div class="sn">1</div>
+          <div class="body"><span class="cmd">while true; do curl -s -H 'Host: notes.localhost' http://localhost:8080/version; sleep 0.5; done</span><div class="res">Start this in a <b>second terminal, before you deploy.</b> Hammering <span class="mono">/version</span> is what makes the room <em>see</em> the crossover instead of only the end state.</div></div>
+        </div>
+        <div class="stp fix">
+          <div class="sn">2</div>
+          <div class="body"><span class="cmd">kubectl set image deploy/notes-api web=ghcr.io/sohamkaralkar/notes-api:0.6.0</span><div class="res">→ <span class="good">deployment.apps/notes-api image updated</span>, and the prompt comes <b>straight back</b> — one field written to etcd, the roll runs in the background. The container is named <span class="mono">web</span>, <b>not</b> <span class="mono">notes-api</span> — that mismatch is the most common typo in this command.</div></div>
+        </div>
+        <div class="stp">
+          <div class="sn">3</div>
+          <div class="body"><span class="cmd">kubectl rollout status deploy/notes-api --timeout=120s</span><div class="res">Exits <span class="good">0</span> only when all three <em>new</em> Pods are Ready — which is exactly why a CI deploy step should gate on this command and not on <span class="mono">set image</span>.</div></div>
+        </div>
+        <div class="stp fix">
+          <div class="sn">4</div>
+          <div class="body"><span class="cmd">kubectl get deploy notes-api -o jsonpath='{.status.readyReplicas}'</span><div class="res">→ <span class="good">3</span>, and briefly <span class="good">4</span> at the surge peak. <b>Never 2, never 1, never 0.</b> This is the one number that <em>proves</em> zero downtime — sample it <em>during</em> the roll rather than taking the guarantee on faith.</div></div>
+        </div>
+        <div class="stp">
+          <div class="sn">5</div>
+          <div class="body"><span class="cmd">kubectl rollout history deploy/notes-api</span><div class="res">→ <span class="mono">REVISION 1</span> (the parked <span class="mono">0.5.0</span> rack) and <span class="mono">REVISION 2</span> (<span class="mono">0.6.0</span>, now serving). The old rack didn't die — <b>it is your revision history</b>, and the thing <span class="mono">undo</span> re-adopts in figure 11.</div></div>
+        </div>
+      </div>
+      <div class="alert"><b>One honest nuance you must not paper over.</b> <span class="mono">maxUnavailable: 0</span> guarantees the <em>Service</em> always has ≥3 Ready backends — but your <span class="mono">curl</span> doesn't hit the Service directly, it goes through <b>ingress-nginx</b> (the Ingress lab), which keeps its <em>own</em> copy of the upstream Pod list. During fast Pod churn that copy can lag the endpoints list by a fraction of a second, so a request can momentarily land on a draining Pod and come back a brief <span class="mono">503</span>. That is an <b>L7 proxy-sync artifact, not a Service outage</b> — <span class="mono">readyReplicas</span> never dipped. (It is exactly why the green-check's <span class="mono">curl</span> retries.) Claim <b>“zero downtime at the Service,”</b> not “zero 503s through every hop on Earth” — and know the difference.</div>
+      <p class="subtle"><b><span class="mono">kubectl set image</span> is a debugging tool, not a deploy tool.</b> It patches the <em>live</em> object, not your Git YAML — so the next <span class="mono">kubectl apply</span> of the unchanged manifest silently <b>reverts</b> it. Real deploys change the tag in the committed manifest and apply that; we use <span class="mono">set image</span> here because it exposes the mechanism in a single line.</p>
+      <p class="dfig-cap">The loop terminal is the payoff of the whole lecture: <span class="mono">0.5.0</span> → a brief <b>mix</b> as the Service round-robins across <em>both racks</em> → <span class="mono">0.6.0</span>. The new tyres went on one at a time, and the car never dropped below a full set.</p>
+    </div>
+  </figure>
+
+  <!-- 10 · BAD IMAGE FAILS SAFE -->
+  <figure class="dfig" id="d10">
+    <div class="dfig-head"><span class="dfig-num">10</span><h2>A bad image fails safe — the roll stalls, the Service stays up</h2></div>
+    <div class="dbody">
+      <div class="split">
+        <div class="pane bad">
+          <div class="pane-h"><span class="mk">✕</span> NEW rack · ghcr.io/sohamkaralkar/notes-api:0.6.0-nope</div>
+          <ul>
+            <li>1 Pod, <span class="mono">ImagePullBackOff</span> — the tag was never built</li>
+            <li>container never starts → <b>never becomes Ready</b></li>
+            <li>its IP <b>never enters the endpoints</b> → the roll is STUCK</li>
+          </ul>
+          <span class="stamp">0 Ready — the bad tyre spins loose</span>
+        </div>
+        <div class="pane new">
+          <div class="pane-h"><span class="mk">✓</span> OLD rack · ghcr.io/sohamkaralkar/notes-api:0.6.0 (good)</div>
+          <ul>
+            <li>3 Pods, <b>3 Ready</b> — serving 100% of traffic</li>
+            <li><span class="mono">maxUnavailable: 0</span> forbids shrinking this rack</li>
+            <li>removing any good Pod would drop Ready below 3 → refused</li>
+          </ul>
+          <span class="stamp">3 Ready — a full set on the road</span>
+        </div>
+      </div>
+      <div class="verdict">After 60s of no forward progress, <b>progressDeadlineSeconds</b> trips: the Deployment is marked failed and <span class="mono">kubectl rollout status</span> exits non-zero — so CI fails loudly instead of reporting a green deploy that never happened. Kubernetes does <b>not</b> auto-rollback; you recover.</div>
+      <p class="dfig-cap">Labels from the break: <span class="mono">kubectl set image … web=ghcr.io/sohamkaralkar/notes-api:0.6.0-nope</span> → <span class="mono">image updated</span> (kubectl is happy; the tag is a lie). <span class="mono">kubectl get pods -l app=notes-api</span> → 3× <b>Running</b> + 1× <b>ImagePullBackOff</b>. <span class="mono">maxUnavailable: 0</span> is the hero: the controller removes <b>nothing,</b> and <span class="mono">curl /version</span> returns <span class="mono">0.6.0</span> throughout the failed deploy.</p>
+    </div>
+  </figure>
+
+  <!-- 11 · ROLLBACK -->
+  <figure class="dfig" id="d11">
+    <div class="dfig-head"><span class="dfig-num">11</span><h2>Rollback: one command, back to the parked good rack</h2></div>
+    <div class="dbody">
+      <div class="flow">
+        <div class="stage">
+          <div class="stage-lab">broken now</div>
+          <div class="obj bad"><div class="obj-h"><span class="kind">rev 3</span> 0.6.0-nope</div><div class="kv"><span class="k">state</span><span class="v">stuck · never Ready</span></div></div>
+        </div>
+        <div class="arr"><span class="al">kubectl rollout undo</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="stage">
+          <div class="stage-lab">re-adopt the previous revision</div>
+          <div class="obj new"><div class="obj-h"><span class="kind">rev 2</span> 0.6.0</div><div class="kv"><span class="k">was</span><span class="v">parked at 0 replicas</span></div></div>
+        </div>
+        <div class="arr"><span class="al">normal surge-first roll</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="stage">
+          <div class="stage-lab">healthy again</div>
+          <div class="obj new"><div class="obj-h"><span class="kind">now</span> 0.6.0</div><div class="kv"><span class="k">status</span><span class="v">3/3 Ready · serving</span></div></div>
+        </div>
+      </div>
+      <div class="trio" style="margin-top:16px">
+        <div class="obj new"><div class="obj-h"><span class="kind">undo</span> go back</div><div class="kv"><span class="k">reverts</span><span class="v">to the PREVIOUS revision</span></div></div>
+        <div class="obj"><div class="obj-h"><span class="kind">restart</span> re-create</div><div class="kv"><span class="k">same</span><span class="v">template — re-read a ConfigMap (the Config lab)</span></div></div>
+        <div class="obj"><div class="obj-h"><span class="kind">pause</span> freeze</div><div class="kv"><span class="k">holds</span><span class="v">a partial roll — eyeball a canary</span></div></div>
+      </div>
+      <p class="dfig-cap"><span class="mono">rollout undo</span> reads the previous revision’s template from etcd and runs a <b>normal, surge-first roll back to it</b> — no rebuild, no re-pull, no git revert. It works even when the registry, the build, or your Git history is gone, because the template is already parked at zero. Kubernetes keeps the last 10 ReplicaSets (<span class="mono">revisionHistoryLimit</span>) — undo ten deploys deep, or <span class="mono">--to-revision=N</span>.</p>
+    </div>
+  </figure>
+
+  <!-- 12 · ONE SCREEN -->
+  <figure class="dfig" id="d12">
+    <div class="dfig-head"><span class="dfig-num">★</span><h2>The whole thing on one screen</h2></div>
+    <div class="dbody">
+      <div class="tw">
+        <table class="sum">
+          <thead><tr><th>Thing</th><th>What it is</th><th>The tyre</th></tr></thead>
+          <tbody>
+            <tr><td>RollingUpdate</td><td>bring new Pods up, wait for <span class="mono">Ready</span>, then remove old ones</td><td class="how">swap one wheel at a time, car never stops</td></tr>
+            <tr><td>maxSurge: 1</td><td>at most 1 extra Pod above desired (briefly 4)</td><td class="how">one spare rigged up at a time</td></tr>
+            <tr><td>maxUnavailable: 0</td><td>never fewer than 3 Ready during the roll</td><td class="how">never fewer than a full set on the road</td></tr>
+            <tr><td>readiness probe (the Probes lab)</td><td>computes <span class="mono">Ready</span>; the controller waits on it</td><td class="how">the mechanic’s thumbs-up before you pull the old one</td></tr>
+            <tr><td>progressDeadlineSeconds: 60</td><td>fail a stuck roll loudly; <span class="mono">rollout status</span> exits non-zero</td><td class="how">a stopwatch — flags a bad swap, never yanks good tyres</td></tr>
+            <tr><td>rollout undo</td><td>re-adopt the previous (parked) ReplicaSet</td><td class="how">put the last known-good tyres back on</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="cold">
+        <div class="cl">The one sentence to say cold</div>
+        <div class="cq">“A rolling update brings a new Pod up and waits for the readiness probe to say <b>Ready</b> before it removes a single old one — and because we pin <b>maxUnavailable: 0</b>, that zero-downtime guarantee holds no matter how many replicas the Deployment is scaled to. A bad image fails safe: the new Pod never goes Ready, the old ones serve throughout, and <b>rollout undo</b> recovers in one command.”</div>
+      </div>
+    </div>
+  </figure>
+
+</div>
+
+<script>
+  /* theme toggle */
+  (function(){
+    var root=document.documentElement, b=document.getElementById('tbtn'),
+        i=document.getElementById('tico'), x=document.getElementById('ttxt');
+    function cur(){var s=root.getAttribute('data-theme'); return s?s:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}
+    function paint(){var d=cur()==='dark'; i.textContent=d?'☾':'☀'; x.textContent=d?'Dark':'Light';}
+    b.addEventListener('click',function(){var n=cur()==='dark'?'light':'dark'; root.setAttribute('data-theme',n); try{localStorage.setItem('l12-theme',n);}catch(e){} paint();});
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change',paint); paint();
+  })();
+
+  /* index highlight + arrow-key nav between figures */
+  (function(){
+    var figs=[].slice.call(document.querySelectorAll('.dfig'));
+    var links={}; document.querySelectorAll('.idx a').forEach(function(a){links[a.getAttribute('href').slice(1)]=a;});
+    var nav=document.getElementById('idx');
+    if('IntersectionObserver' in window){
+      var vis=new Set();
+      var io=new IntersectionObserver(function(es){
+        es.forEach(function(e){ if(e.isIntersecting) vis.add(e.target.id); else vis.delete(e.target.id); });
+        for(var k=0;k<figs.length;k++){ var id=figs[k].id;
+          if(vis.has(id)){
+            Object.keys(links).forEach(function(x){links[x].classList.toggle('on',x===id);});
+            var a=links[id];   /* keep the active chip in view — scroll ONLY the nav sideways, never the page */
+            if(nav && a){ nav.scrollTo({left:a.offsetLeft-nav.clientWidth/2+a.offsetWidth/2, behavior:'smooth'}); }
+            break; } }
+      },{rootMargin:'-15% 0px -70% 0px'});
+      figs.forEach(function(f){io.observe(f);});
+    }
+    function curIndex(){
+      var y=window.scrollY+90, best=0;
+      for(var k=0;k<figs.length;k++){ if(figs[k].offsetTop<=y) best=k; }
+      return best;
+    }
+    document.addEventListener('keydown',function(e){
+      if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if(e.key==='ArrowRight'||e.key==='ArrowDown'){ e.preventDefault(); var n=Math.min(figs.length-1,curIndex()+1); location.hash=figs[n].id; }
+      else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){ e.preventDefault(); var p=Math.max(0,curIndex()-1); location.hash=figs[p].id; }
+    });
+  })();
+</script>
+</body>
+</html>
+

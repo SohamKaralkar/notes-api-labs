@@ -160,6 +160,27 @@ preflight() {
     && echo "  ${GREEN}✓${RESET} ingress controller ready" \
     || die "✗ ingress controller not ready — wait a moment, or rebuild the cluster."
 
+  # 3b) THE ARGO CD HIJACK CHECK.
+  # If a leftover Argo CD Application owns this namespace with selfHeal, every
+  # `kubectl apply` in the demo is silently reverted seconds later — you get the
+  # WRONG app, wrong image, missing probes, and no error anywhere. Baffling live.
+  # Skip it for the Argo CD lecture itself, which legitimately creates one.
+  if [ "$LDIR" != "L17" ] && [ "$LDIR" != "argocd" ] \
+     && kubectl get ns argocd >/dev/null 2>&1; then
+    local owner
+    owner="$(kubectl -n argocd get applications.argoproj.io \
+      -o jsonpath="{range .items[?(@.spec.destination.namespace=='${NS}')]}{.metadata.name}{'\n'}{end}" 2>/dev/null | head -n1)"
+    if [ -n "$owner" ]; then
+      echo "${RED}${BOLD}REFUSING TO RUN.${RESET}"
+      echo "  An Argo CD Application (${YELLOW}${owner}${RESET}) owns namespace ${BOLD}${NS}${RESET}."
+      echo "  With selfHeal on it will silently revert every 'kubectl apply' this demo makes,"
+      echo "  and you'd teach the wrong app without any error appearing."
+      echo "  remove it first:  ${BOLD}kubectl -n argocd delete application ${owner}${RESET}"
+      exit 1
+    fi
+    echo "  ${GREEN}✓${RESET} no Argo CD Application owns '${NS}'"
+  fi
+
   # 4) Host port 8080 mapped (404 is fine — it means the controller answered).
   if curl -s -o /dev/null --max-time 3 http://localhost:8080/ 2>/dev/null; then
     echo "  ${GREEN}✓${RESET} http://localhost:8080 reachable"

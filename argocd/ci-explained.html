@@ -1,0 +1,933 @@
+<!doctype html>
+<!--
+  gitops-demo · THE CI FILE, LINE BY LINE — a projected, instructor-led deck.
+  Walks notes-application/.github/workflows/ci.yml for students who have never seen a pipeline.
+
+  BUILT FOR A PROJECTOR, NOT FOR READING ALONE:
+    · large type (body ~21px, code ~19px, titles ~34px) and heavy weights — readable from the back
+    · short labelled points, not paragraphs — the INSTRUCTOR narrates, the screen supports
+    · LIGHT THEME IS THE DEFAULT ON LOAD (no system-preference sniffing): projectors wash out dark
+      backgrounds in a lit room. Dark still works via the toggle, persisted to localStorage.
+    · one idea per figure; ← / → (↑ / ↓) steps between figures and lands each one under the header
+    · numbered chips in the sticky header so the instructor can jump
+
+  Self-contained, offline: no CDN, no external fonts/scripts/images. Emoji + data-URI favicon only.
+  Theme key: localStorage('l17-ci-theme').
+
+  Accents:  the app repo / the code (notes-application)   = BLUE   (--app)
+            the gitops repo (notes-gitops)                = TEAL   (--cfg)
+            tokens & secrets                              = AMBER/GOLD (--ci)
+            success & the registry (GHCR)                 = GREEN  (--ok)
+            mistakes, gates and warnings                  = CORAL  (--danger)
+
+  Accessibility: .dfig-num uses color:var(--paper) on background:var(--ink) — NOT #fff — because --ink
+  inverts to near-white in dark mode (the fix). Every solid accent fill that carries text or a glyph
+  uses var(--X-ink) as its background with var(--on-accent) as its text, so both themes clear 4.5:1.
+
+  CODE FIDELITY: every snippet presented AS THE FILE is copied VERBATIM from the real ci.yml / the real
+  notes-gitops deployment.yaml; the line numbers shown are the real ones. The only change made for the
+  screen is that a constant leading indent is trimmed off a snippet so it fits without scrolling —
+  relative indentation, and every other character, is exactly as in the file.
+  Figures 7 and 8 build the sed command up step by step, so they also show DELIBERATELY INCOMPLETE
+  teaching commands (cat/dog, the naive attempt, the half-built pattern). Every one of those carries
+  class="demo" on its code block — which draws the card border DASHED — plus a header that says what
+  it is ("teaching example · not the file", "building it up · not the file yet", "the result", …).
+  The finished, verbatim line 87 appears only at the very end of figure 8, in a solid card.
+  NO REAL TOKEN VALUE APPEARS ANYWHERE — placeholders only (github_pat_xxxxxxxx / ghp_xxxxxxxx / ***).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>an earlier lab · The CI file, line by line</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Ctext%20y='.9em'%20font-size='88'%3E%E2%9A%99%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<!-- LIGHT unless the presenter has explicitly chosen dark before. System preference is deliberately ignored. -->
+<script>try{var t=localStorage.getItem('l17-ci-theme');document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');}catch(e){document.documentElement.setAttribute('data-theme','light');}</script>
+<style>
+  /* ============================ TOKENS ============================
+     LIGHT is the base and is tuned for projection: near-black ink on white,
+     saturated accents, visible hairlines. DARK is an opt-in override only. */
+  :root{
+    --paper:#ffffff; --surface:#ffffff; --surface-2:#f2f6f9; --sunken:#e8eef4;
+    --ink:#0a0f16; --ink-2:#1e2934; --muted:#4a5866; --faint:#6b7885;
+    --hair:#c3ced9; --hair-2:#9dabba;
+
+    --app:#1f5fd0;    --app-tint:#e4ecfd; --app-line:#a8c2f2; --app-ink:#12459e;  /* notes-application · the CODE — blue */
+    --cfg:#0a8f8f;    --cfg-tint:#dff2f2; --cfg-line:#93d8d6; --cfg-ink:#046a68;  /* notes-gitops · the CONFIG — teal */
+    --ci:#a06a00;     --ci-tint:#fdf0d6;  --ci-line:#eccd8f;  --ci-ink:#7a4f00;   /* tokens, secrets — amber/gold */
+    --ok:#1c8f56;     --ok-tint:#dcf1e5;  --ok-line:#a5dcbf;  --ok-ink:#136b40;   /* the registry, success — green */
+    --danger:#d32029; --danger-tint:#fde5e6; --danger-line:#f4b8ba; --danger-ink:#a8121b; /* mistakes, gates, warnings — coral */
+    --on-accent:#ffffff;  /* text/glyphs sitting ON a solid accent fill — flips dark when the accents brighten */
+    --on-ink:#8fb4ff; --on-ink-bad:#ff9a9d; --on-ink-warm:#ffc94d; --on-ink-good:#5fd79b; /* accent text on inverted --ink panels */
+
+    --barh:74px;
+    --shadow: 0 1px 2px rgba(10,20,32,.06), 0 10px 26px -14px rgba(10,20,32,.24);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  :root[data-theme="dark"]{
+    --paper:#0d141d; --surface:#141d28; --surface-2:#18222f; --sunken:#0f1721;
+    --ink:#e6edf4; --ink-2:#b7c3cf; --muted:#8494a2; --faint:#657483;
+    --hair:#253243; --hair-2:#3a4c63;
+    --app:#7aa6ff;    --app-tint:#131f38; --app-line:#294067; --app-ink:#a6c4ff;
+    --cfg:#34d3cb;    --cfg-tint:#0e2a2a; --cfg-line:#1d4a49; --cfg-ink:#61e0d8;
+    --ci:#f0b429;     --ci-tint:#2a1f08;  --ci-line:#544019;  --ci-ink:#f6c95a;
+    --ok:#48c98a;     --ok-tint:#0e2418;  --ok-line:#1d4a32;  --ok-ink:#71dba5;
+    --danger:#ff6b6f; --danger-tint:#301416; --danger-line:#5a2528; --danger-ink:#ff9497;
+    --on-accent:#0b1219;
+    --on-ink:#2f5fc4; --on-ink-bad:#b32b31; --on-ink-warm:#8a5d00; --on-ink-good:#1e7b4c;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 30px -16px rgba(0,0,0,.6);
+  }
+
+  /* ============================ BASE ============================ */
+  *{box-sizing:border-box}
+  /* overflow-x:clip (NOT hidden) — clip never creates a scroll container, so the sticky bar
+     keeps working while the page body can still never scroll sideways. */
+  html{scroll-behavior:smooth; scroll-padding-top:var(--barh); -webkit-text-size-adjust:100%; overflow-x:clip}
+  body{margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans);
+    font-size:21px; font-weight:450; line-height:1.45; overflow-wrap:break-word;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility}
+  :focus-visible{outline:3px solid var(--app); outline-offset:3px; border-radius:4px}
+  ::selection{background:var(--app); color:var(--paper)}
+  .mono{font-family:var(--mono); font-weight:600}
+
+  /* ============================ TOP BAR ============================ */
+  .bar{position:sticky; top:0; z-index:40; background:color-mix(in srgb,var(--paper) 92%, transparent);
+    backdrop-filter:blur(9px); border-bottom:2px solid var(--hair)}
+  .bar-in{max-width:1280px; margin:0 auto; padding:11px clamp(14px,3vw,26px); display:flex; align-items:center; gap:18px}
+  .brand{font-family:var(--mono); font-weight:750; font-size:17px; white-space:nowrap; letter-spacing:-.01em}
+  .brand .l{color:var(--app-ink)}
+  .idx{display:flex; gap:7px; overflow-x:auto; scrollbar-width:none; flex:1; padding:2px 0}
+  .idx::-webkit-scrollbar{display:none}
+  .idx a{flex:0 0 auto; font-family:var(--mono); font-size:17px; font-weight:700; color:var(--muted); text-decoration:none;
+    width:38px; height:38px; display:grid; place-items:center; border-radius:11px; border:2px solid var(--hair); white-space:nowrap}
+  .idx a:hover{background:var(--surface-2); color:var(--ink); border-color:var(--hair-2)}
+  .idx a.on{background:var(--app-ink); color:var(--on-accent); border-color:var(--app-ink)}
+  .tbtn{flex:0 0 auto; font-family:var(--mono); font-weight:700; font-size:15px; cursor:pointer; color:var(--ink-2);
+    background:var(--surface); border:2px solid var(--hair-2); border-radius:999px; padding:7px 14px}
+  .tbtn:hover{border-color:var(--muted); color:var(--ink)}
+
+  /* ============================ FIGURE ============================ */
+  .deck{max-width:1280px; margin:0 auto; padding:26px clamp(16px,3vw,36px) 70px}
+  .dfig{scroll-margin-top:var(--barh); margin:30px 0; padding:clamp(22px,2.6vw,34px); border-radius:20px;
+    background:var(--surface); border:2px solid var(--hair); box-shadow:var(--shadow)}
+  .dfig-head{display:flex; align-items:center; gap:15px; flex-wrap:wrap; margin-bottom:6px}
+  /* --paper (not #fff) so the number stays legible when --ink inverts in dark mode */
+  .dfig-num{font-family:var(--mono); font-weight:800; font-size:19px; color:var(--paper); background:var(--ink);
+    width:38px; height:38px; border-radius:11px; display:grid; place-items:center; flex:0 0 auto}
+  .dfig h2{font-family:var(--mono); font-weight:750; font-size:clamp(23px,2.9vw,34px);
+    letter-spacing:-.02em; line-height:1.15; margin:0; text-wrap:balance}
+  .dbody{margin-top:22px}
+  .pill{font-family:var(--mono); font-weight:800; font-size:13px; letter-spacing:.06em; text-transform:uppercase;
+    padding:6px 12px; border-radius:999px; border:2px solid var(--hair-2); color:var(--muted);
+    background:var(--surface-2); white-space:nowrap}
+  .pill.tok{color:var(--ci-ink); border-color:var(--ci); background:var(--ci-tint)}
+  .pill.warn{color:var(--danger-ink); border-color:var(--danger); background:var(--danger-tint)}
+  .pill.cfg{color:var(--cfg-ink); border-color:var(--cfg); background:var(--cfg-tint)}
+  .pill.ok{color:var(--ok-ink); border-color:var(--ok); background:var(--ok-tint)}
+  .pill.app{color:var(--app-ink); border-color:var(--app); background:var(--app-tint)}
+
+  /* ---- doc card (a file, shown as a file) ---- */
+  .doc{border:2px solid var(--hair-2); border-radius:14px; background:var(--surface); overflow:hidden; min-width:0; display:flex; flex-direction:column}
+  .doc.app{border-color:var(--app)} .doc.cfg{border-color:var(--cfg)}
+  .doc.ci{border-color:var(--ci)}   .doc.ok{border-color:var(--ok)}
+  .doc.bad{border-color:var(--danger)}
+  .doc-h{font-family:var(--mono); font-weight:750; font-size:15px; padding:10px 15px; border-bottom:2px solid var(--hair);
+    background:var(--surface-2); color:var(--ink-2); display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap}
+  .doc.app .doc-h{color:var(--app-ink); background:var(--app-tint); border-bottom-color:var(--app-line)}
+  .doc.cfg .doc-h{color:var(--cfg-ink); background:var(--cfg-tint); border-bottom-color:var(--cfg-line)}
+  .doc.ci  .doc-h{color:var(--ci-ink);  background:var(--ci-tint);  border-bottom-color:var(--ci-line)}
+  .doc.ok  .doc-h{color:var(--ok-ink);  background:var(--ok-tint);  border-bottom-color:var(--ok-line)}
+  .doc.bad .doc-h{color:var(--danger-ink); background:var(--danger-tint); border-bottom-color:var(--danger-line)}
+  .doc-h .tag{font-weight:800; font-size:13px; letter-spacing:.05em}
+  .doc pre{margin:0; padding:14px 16px; font-family:var(--mono); font-weight:550; font-size:clamp(15px,1.42vw,19px);
+    line-height:1.7; color:var(--ink); overflow-x:auto; white-space:pre; tab-size:2}
+  .doc pre.big{font-size:clamp(16px,1.62vw,21px)}
+  .doc pre.sm{font-size:clamp(13.5px,1.22vw,16.5px)}
+  .doc pre .c{color:var(--muted); font-weight:500}
+  .doc pre .k{color:var(--muted); font-weight:700}
+  .av{color:var(--app-ink); background:var(--app-tint); border:1.5px solid var(--app-line); border-radius:6px; padding:0 5px; font-weight:750}
+  .cv{color:var(--cfg-ink); background:var(--cfg-tint); border:1.5px solid var(--cfg-line); border-radius:6px; padding:0 5px; font-weight:750}
+  .iv{color:var(--ci-ink);  background:var(--ci-tint);  border:1.5px solid var(--ci-line);  border-radius:6px; padding:0 5px; font-weight:750}
+  .ov{color:var(--ok-ink);  background:var(--ok-tint);  border:1.5px solid var(--ok-line);  border-radius:6px; padding:0 5px; font-weight:750}
+  .bv{color:var(--danger-ink); background:var(--danger-tint); border:1.5px solid var(--danger-line); border-radius:6px; padding:0 5px; font-weight:750}
+  /* real line numbers from the real file — decorative, never selected with the code */
+  .doc pre .ln{display:inline-block; width:2.3em; margin-right:12px; text-align:right; color:var(--muted);
+    font-size:.78em; font-weight:700; user-select:none; -webkit-user-select:none}
+
+  /* ---- line-by-line explainer ---- */
+  .lines{display:grid; gap:9px; margin-top:14px}
+  .lrow{display:grid; grid-template-columns:minmax(0,300px) minmax(0,1fr); gap:16px; align-items:center;
+    padding:11px 14px; border:2px solid var(--hair); border-radius:12px; background:var(--surface-2); min-width:0}
+  .lrow .lc{font-family:var(--mono); font-weight:700; font-size:17px; color:var(--ink); background:var(--surface);
+    border:2px solid var(--hair-2); border-radius:9px; padding:6px 10px; display:block;
+    max-width:100%; overflow-x:auto; white-space:nowrap}
+  .lrow .ld{font-size:18px; color:var(--ink-2); line-height:1.4; min-width:0}
+  .lrow .ld b{color:var(--ink); font-weight:750}
+  .lrow.key{border-color:var(--ci); background:var(--ci-tint)}
+  .lrow.key .lc{border-color:var(--ci); color:var(--ci-ink)}
+  .lrow.key .ld b{color:var(--ci-ink)}
+  .lrow.bad{border-color:var(--danger); background:var(--danger-tint)}
+  .lrow.bad .lc{border-color:var(--danger); color:var(--danger-ink)}
+  .lrow.bad .ld b{color:var(--danger-ink)}
+  .lrow.good{border-color:var(--ok); background:var(--ok-tint)}
+  .lrow.good .lc{border-color:var(--ok); color:var(--ok-ink)}
+  .lrow.good .ld b{color:var(--ok-ink)}
+  .lrow.cfgr{border-color:var(--cfg); background:var(--cfg-tint)}
+  .lrow.cfgr .lc{border-color:var(--cfg); color:var(--cfg-ink)}
+  .lrow.cfgr .ld b{color:var(--cfg-ink)}
+  .lrow.appr{border-color:var(--app); background:var(--app-tint)}
+  .lrow.appr .lc{border-color:var(--app); color:var(--app-ink)}
+  .lrow.appr .ld b{color:var(--app-ink)}
+
+  /* ---- split / trio / panes ---- */
+  .split{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; align-items:stretch}
+  .trio{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px}
+  .pane{border:2px solid var(--hair-2); border-radius:16px; padding:18px 20px; background:var(--surface-2);
+    display:flex; flex-direction:column; gap:12px; min-width:0}
+  .pane.ok{border-color:var(--ok); background:var(--ok-tint)}
+  .pane.bad{border-color:var(--danger); background:var(--danger-tint)}
+  .pane.app{border-color:var(--app); background:var(--app-tint)}
+  .pane.cfg{border-color:var(--cfg); background:var(--cfg-tint)}
+  .pane.ci{border-color:var(--ci); background:var(--ci-tint)}
+  .pane-h{display:flex; align-items:center; gap:11px; font-family:var(--mono); font-weight:750; font-size:20px;
+    color:var(--ink); min-width:0; overflow-wrap:anywhere; line-height:1.2}
+  .pane.ok .pane-h{color:var(--ok-ink)} .pane.bad .pane-h{color:var(--danger-ink)}
+  .pane.app .pane-h{color:var(--app-ink)} .pane.cfg .pane-h{color:var(--cfg-ink)} .pane.ci .pane-h{color:var(--ci-ink)}
+  /* solid chips use the -ink token as the FILL so --on-accent clears 4.5:1 in both themes */
+  .pane-h .mk{width:30px; height:30px; border-radius:9px; display:grid; place-items:center; font-size:16px;
+    color:var(--on-accent); background:var(--ink); flex:0 0 auto}
+  .pane.ok .mk{background:var(--ok-ink)} .pane.bad .mk{background:var(--danger-ink)}
+  .pane.app .mk{background:var(--app-ink)} .pane.cfg .mk{background:var(--cfg-ink)} .pane.ci .mk{background:var(--ci-ink)}
+  .pane ul{margin:0; padding:0; list-style:none; display:grid; gap:10px}
+  .pane li{font-size:18px; color:var(--ink-2); padding-left:20px; position:relative; line-height:1.38}
+  .pane li b{color:var(--ink); font-weight:750}
+  .pane li::before{content:""; position:absolute; left:2px; top:9px; width:8px; height:8px; border-radius:2px; background:currentColor; opacity:.55}
+  .pane .stamp{margin-top:auto; align-self:flex-start; font-family:var(--mono); font-weight:800; font-size:15px;
+    padding:.45em .8em; border-radius:10px; border:2px solid; max-width:100%; overflow-x:auto}
+  .pane.ok .stamp{color:var(--ok-ink); border-color:var(--ok)}
+  .pane.bad .stamp{color:var(--danger-ink); border-color:var(--danger)}
+  .pane.app .stamp{color:var(--app-ink); border-color:var(--app)}
+  .pane.cfg .stamp{color:var(--cfg-ink); border-color:var(--cfg)}
+  .pane.ci .stamp{color:var(--ci-ink); border-color:var(--ci)}
+
+  /* ---- reason cards ---- */
+  .reason{border:2px solid var(--hair-2); background:var(--surface); border-radius:14px; padding:16px 18px; min-width:0}
+  .reason .rt{font-family:var(--mono); font-weight:800; font-size:17px; color:var(--ink); margin-bottom:7px; overflow-wrap:anywhere}
+  .reason .rd{font-size:17.5px; color:var(--ink-2); line-height:1.4}
+  .reason .rd b{color:var(--ink); font-weight:750}
+  .reason.bad{border-color:var(--danger)} .reason.bad .rt{color:var(--danger-ink)}
+  .reason.ok{border-color:var(--ok)}      .reason.ok .rt{color:var(--ok-ink)}
+  .reason.ci{border-color:var(--ci)}      .reason.ci .rt{color:var(--ci-ink)}
+  .reason.cfg{border-color:var(--cfg)}    .reason.cfg .rt{color:var(--cfg-ink)}
+  .reason.app{border-color:var(--app)}    .reason.app .rt{color:var(--app-ink)}
+
+  /* ---- flow blobs + arrows ---- */
+  .reveal{display:flex; flex-wrap:wrap; align-items:stretch; gap:14px; justify-content:center}
+  .blob{font-family:var(--mono); font-size:clamp(17px,1.9vw,23px); font-weight:800; padding:16px 22px; border-radius:14px;
+    text-align:center; max-width:100%; min-width:0; display:flex; flex-direction:column; justify-content:center; border:2.5px solid}
+  .blob.app{background:var(--app-tint); border-color:var(--app); color:var(--app-ink)}
+  .blob.cfg{background:var(--cfg-tint); border-color:var(--cfg); color:var(--cfg-ink)}
+  .blob.ci{background:var(--ci-tint); border-color:var(--ci); color:var(--ci-ink)}
+  .blob.ok{background:var(--ok-tint); border-color:var(--ok); color:var(--ok-ink)}
+  /* .bs sits on an accent TINT — --ink-2, not --muted, to clear 4.5:1 in both themes */
+  .blob .bs{display:block; font-family:var(--sans); font-weight:500; font-size:15.5px; color:var(--ink-2); margin-top:8px; line-height:1.35}
+  .arr{flex:0 0 auto; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; padding:0 2px}
+  .arr .al{font-family:var(--mono); font-weight:700; font-size:14px; color:var(--ink-2); white-space:nowrap;
+    background:var(--sunken); padding:3px 9px; border-radius:7px}
+  .arr .ag::before{content:"\27F6"; font-size:30px; line-height:1; color:var(--app)}
+  .arr.cfg .ag::before{color:var(--cfg)} .arr.ci .ag::before{color:var(--ci)}
+  .arr.ok .ag::before{color:var(--ok)}   .arr.bad .ag::before{color:var(--danger)}
+
+  /* ---- steps ---- */
+  .steps{display:grid; gap:9px}
+  .stp{display:grid; grid-template-columns:38px minmax(0,1fr); gap:15px; align-items:center;
+    padding:8px 10px; border:2px solid transparent; border-radius:13px}
+  .stp .sn{font-family:var(--mono); font-weight:800; font-size:16px; width:38px; height:38px; border-radius:11px;
+    display:grid; place-items:center; background:var(--surface-2); border:2px solid var(--hair-2); color:var(--ink-2)}
+  .stp.app .sn{border-color:var(--app); color:var(--app-ink); background:var(--app-tint)}
+  .stp.ci .sn{border-color:var(--ci); color:var(--ci-ink); background:var(--ci-tint)}
+  .stp .body{min-width:0}
+  .stp .sl{font-family:var(--mono); font-weight:750; font-size:19px; color:var(--ink); display:block}
+  .stp .sl .ln{font-family:var(--mono); font-weight:700; font-size:15px; color:var(--muted); margin-left:8px}
+  .stp .res{font-size:17px; color:var(--ink-2); line-height:1.4; margin-top:4px}
+  .stp .res b{color:var(--ink); font-weight:750}
+  .stp .cmd{font-family:var(--mono); font-weight:700; font-size:17px; color:var(--ink); background:var(--surface);
+    border:2px solid var(--hair-2); border-radius:9px; padding:6px 10px; display:block; margin:7px 0 4px;
+    max-width:100%; overflow-x:auto; white-space:pre}
+  /* THE GATE is coral on this deck — gates, mistakes and warnings share one colour */
+  .stp.gate{border-color:var(--danger); background:var(--danger-tint); padding:14px}
+  .stp.gate .sn{background:var(--danger-ink); color:var(--on-accent); border-color:var(--danger-ink)}
+  .stp.gate .cmd{border-color:var(--danger)}
+  .stp.gate .res b{color:var(--danger-ink)}
+  .stp.push{border-color:var(--ok); background:var(--ok-tint)}
+  .stp.push .sn{background:var(--ok-ink); color:var(--on-accent); border-color:var(--ok-ink)}
+  .stp.handoff{border-color:var(--cfg); background:var(--cfg-tint)}
+  .stp.handoff .sn{background:var(--cfg-ink); color:var(--on-accent); border-color:var(--cfg-ink)}
+
+  .cut{display:flex; align-items:center; gap:14px; margin:22px 0 12px}
+  .cut::before,.cut::after{content:""; height:2px; background:var(--hair-2); flex:1}
+  .cut span{font-family:var(--mono); font-weight:800; font-size:14px; letter-spacing:.08em; text-transform:uppercase;
+    color:var(--on-accent); background:var(--ink); padding:7px 14px; border-radius:999px; text-align:center}
+  .cut.cfg span{background:var(--cfg-ink)}
+
+  /* ---- big statements ---- */
+  .verdict{margin-top:18px; padding:18px 22px; border-radius:14px; background:var(--ink); color:var(--paper);
+    font-size:clamp(19px,1.9vw,24px); font-weight:600; line-height:1.4}
+  .verdict b{color:var(--on-ink); font-weight:800}
+  .verdict.bad b{color:var(--on-ink-bad)}
+  .verdict.warm b{color:var(--on-ink-warm)}
+  .verdict.good b{color:var(--on-ink-good)}
+  .take{margin-top:20px; padding:14px 18px; border-radius:13px; border:2.5px dashed var(--hair-2);
+    background:var(--surface-2); font-size:19px; font-weight:600; color:var(--ink-2); line-height:1.4}
+  .take b{color:var(--ink); font-weight:800}
+  .alert{margin-top:18px; padding:15px 18px; border-radius:13px; border-left:7px solid var(--danger);
+    background:var(--danger-tint); color:var(--ink); font-size:19px; line-height:1.42}
+  .alert b{color:var(--danger-ink); font-weight:800}
+  .note{margin-top:18px; padding:15px 18px; border-radius:13px; border-left:7px solid var(--app);
+    background:var(--app-tint); color:var(--ink); font-size:19px; line-height:1.42}
+  .note b{color:var(--app-ink); font-weight:800}
+  .note.cfg{border-left-color:var(--cfg); background:var(--cfg-tint)} .note.cfg b{color:var(--cfg-ink)}
+  .note.ci{border-left-color:var(--ci); background:var(--ci-tint)} .note.ci b{color:var(--ci-ink)}
+  .note.ok{border-left-color:var(--ok); background:var(--ok-tint)} .note.ok b{color:var(--ok-ink)}
+  .ana{font-size:17.5px; color:var(--ink-2); font-style:italic; margin:14px 0 0; text-align:center}
+  .ana b{color:var(--ink); font-style:normal; font-weight:800}
+
+  /* ---- terminal ---- */
+  .term{border:2px solid var(--hair-2); border-radius:14px; background:var(--surface); overflow:hidden; min-width:0}
+  .term.bad{border-color:var(--danger)}
+  .term-h{font-family:var(--mono); font-weight:750; font-size:15px; padding:10px 15px; background:var(--surface-2);
+    color:var(--ink-2); border-bottom:2px solid var(--hair); display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap}
+  .term-h .tag{font-weight:800; font-size:13px; letter-spacing:.05em}
+  .term.bad .term-h{background:var(--danger-tint); color:var(--danger-ink); border-bottom-color:var(--danger-line)}
+  .term pre{margin:0; padding:14px 16px; font-family:var(--mono); font-weight:600; font-size:clamp(14.5px,1.35vw,17.5px);
+    line-height:1.65; color:var(--ink-2); overflow-x:auto; white-space:pre; tab-size:2}
+  .term pre .p{color:var(--muted); font-weight:700}
+  .term pre .cm{color:var(--muted); font-weight:500}
+  .term pre .r{color:var(--danger-ink); font-weight:800}
+
+  /* ---- reach rows ---- */
+  .rline{display:flex; align-items:center; gap:11px; padding:9px 13px; border-radius:11px;
+    border:2px solid var(--hair-2); background:var(--surface); font-family:var(--mono); font-weight:700;
+    font-size:16.5px; color:var(--ink-2); min-width:0; overflow-wrap:anywhere}
+  .rline .rr{font-weight:800; flex:0 0 auto; font-size:18px}
+  .rline.yes{border-color:var(--ok); background:var(--ok-tint); color:var(--ok-ink)}
+  .rline.no{border-color:var(--danger); background:var(--danger-tint); color:var(--danger-ink)}
+
+  /* ---- skeleton listing ---- */
+  .folder{border:2px solid var(--hair-2); border-radius:16px; background:var(--surface); overflow:hidden; min-width:0;
+    display:flex; flex-direction:column}
+  .folder.app{border-color:var(--app)}
+  .folder-h{font-family:var(--mono); font-weight:750; font-size:15px; padding:11px 16px; background:var(--surface-2);
+    color:var(--ink-2); border-bottom:2px solid var(--hair); display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap}
+  .folder.app .folder-h{background:var(--app-tint); color:var(--app-ink); border-bottom-color:var(--app-line)}
+  .folder-h .tag{font-weight:800; font-size:13px; letter-spacing:.05em}
+  .file{display:grid; grid-template-columns:minmax(0,260px) minmax(0,1fr); gap:16px; padding:11px 16px;
+    border-top:2px solid var(--hair); align-items:baseline}
+  .file:first-of-type{border-top:0}
+  .file .fn{font-family:var(--mono); font-size:18px; font-weight:750; min-width:0; overflow-wrap:anywhere; color:var(--app-ink)}
+  .file .fn .lnn{font-weight:600; font-size:14.5px; color:var(--muted)}
+  .file .fd{font-size:17.5px; color:var(--ink-2); line-height:1.35; min-width:0}
+  .file .fd b{color:var(--ink); font-weight:750}
+
+  /* ---- jargon chips: one term, one plain line ---- */
+  .defs{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-top:14px}
+  .defs.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .defs.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .def{border:2px solid var(--hair-2); border-radius:12px; background:var(--surface-2); padding:12px 14px; min-width:0}
+  .def .dt{font-family:var(--mono); font-weight:800; font-size:16.5px; color:var(--ink); margin-bottom:5px; overflow-wrap:anywhere}
+  .def .dd{font-size:16.5px; color:var(--ink-2); line-height:1.35}
+  .def .dd b{color:var(--ink); font-weight:750}
+  .def.app{border-color:var(--app); background:var(--app-tint)} .def.app .dt{color:var(--app-ink)}
+  .def.cfg{border-color:var(--cfg); background:var(--cfg-tint)} .def.cfg .dt{color:var(--cfg-ink)}
+  .def.ci{border-color:var(--ci); background:var(--ci-tint)}    .def.ci .dt{color:var(--ci-ink)}
+  .def.ok{border-color:var(--ok); background:var(--ok-tint)}    .def.ok .dt{color:var(--ok-ink)}
+  .def.bad{border-color:var(--danger); background:var(--danger-tint)} .def.bad .dt{color:var(--danger-ink)}
+
+  /* ---- PROJECTION DENSITY: keep the type big, take the air out of the gaps,
+         so a figure lands inside one 1280x720 screen ---- */
+  .dfig{padding:clamp(18px,2vw,26px); margin:22px 0}
+  .dbody{margin-top:16px}
+  .doc pre{padding:12px 14px; line-height:1.5}
+  .term pre{padding:12px 14px}
+  .lines{gap:8px; margin-top:12px}
+  .lrow{padding:9px 13px}
+  .split,.trio{gap:14px}
+  .pane{padding:15px 17px; gap:10px}
+  .pane ul{gap:8px}
+  .defs{margin-top:12px; gap:10px}
+  .def{padding:10px 12px}
+  .note,.alert{margin-top:14px; padding:13px 16px}
+  .verdict{margin-top:14px; padding:14px 18px}
+  .take{margin-top:14px; padding:12px 16px}
+  .steps{gap:7px}
+  .stp{padding:6px 8px}
+  .stp.gate{padding:11px}
+  .cut{margin:16px 0 10px}
+  .file{padding:9px 16px}
+  .reveal{gap:12px}
+  .blob{padding:13px 18px}
+  .ana{margin-top:10px}
+  /* a line-by-line table in two columns instead of tall single rows */
+  .lines.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lines.two .lrow{grid-template-columns:minmax(0,1fr); gap:6px; align-items:start}
+
+  /* ---- BUILD-UP STEPS (figures 7 & 8): a numbered header above each block ---- */
+  .sh{display:flex; align-items:center; gap:10px; margin:13px 0 7px}
+  .sh:first-child{margin-top:0}
+  .sh .sn2{font-family:var(--mono); font-weight:800; font-size:14px; width:27px; height:27px; border-radius:9px;
+    display:grid; place-items:center; background:var(--ink); color:var(--paper); flex:0 0 auto}
+  .sh .st2{font-family:var(--mono); font-weight:750; font-size:17.5px; color:var(--ink); line-height:1.25; min-width:0}
+  .sh .st2 small{font-family:var(--sans); font-weight:500; font-style:italic; font-size:14.5px; color:var(--ink-2); margin-left:9px}
+  .sh.bad .sn2{background:var(--danger-ink); color:var(--on-accent)} .sh.bad .st2{color:var(--danger-ink)}
+  .sh.ok .sn2{background:var(--ok-ink); color:var(--on-accent)}      .sh.ok .st2{color:var(--ok-ink)}
+  .sh.ci .sn2{background:var(--ci-ink); color:var(--on-accent)}      .sh.ci .st2{color:var(--ci-ink)}
+  .sh.cfg .sn2{background:var(--cfg-ink); color:var(--on-accent)}    .sh.cfg .st2{color:var(--cfg-ink)}
+  /* a constructed teaching command, NOT a quote from the repo — always tagged in the card header too */
+  .doc.demo{border-style:dashed}
+  /* the 8 spaces of YAML indentation, made visible without changing a single character */
+  .ws{background:var(--ci-tint); box-shadow:inset 0 0 0 1.5px var(--ci-line); border-radius:4px}
+  .wsgone{background:var(--danger-tint); box-shadow:inset 0 0 0 1.5px var(--danger); border-radius:4px}
+  /* the ( ) <-> \1 pairing — the single idea of figure 7, drawn */
+  .pair{display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px; margin-top:12px}
+  .pair .pc{font-family:var(--mono); font-weight:800; font-size:clamp(16px,1.55vw,20px); padding:9px 15px;
+    border-radius:11px; border:2.5px solid var(--ok); background:var(--ok-tint); color:var(--ok-ink)}
+  .pair .pt{font-size:16.5px; color:var(--ink-2); font-weight:600}
+  .pair .pa::before{content:"\27F6"; font-size:26px; line-height:1; color:var(--ok)}
+
+  /* ============================ RESPONSIVE / MOTION / PRINT ============================ */
+  @media (max-width:1000px){
+    .lrow{grid-template-columns:minmax(0,1fr); gap:8px}
+    .lines.two{grid-template-columns:minmax(0,1fr)}
+    .defs,.defs.three{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+  @media (max-width:820px){
+    body{font-size:19px}
+    .split,.trio,.defs,.defs.two,.defs.three{grid-template-columns:minmax(0,1fr)}
+    .file{grid-template-columns:minmax(0,1fr); gap:4px}
+    .reveal{flex-direction:column; align-items:stretch}
+    .arr{flex-direction:row; justify-content:center; padding:2px 0}
+    .arr .ag::before{content:"\2193"}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important; scroll-behavior:auto!important}}
+  @media print{
+    .bar{display:none} html{scroll-padding-top:0}
+    body{background:#fff; color:#000; font-size:12pt}
+    .dfig{break-inside:avoid; box-shadow:none; border:1px solid #bbb; page-break-inside:avoid}
+    .verdict,.cut span,.stp .sn,.pane-h .mk{-webkit-print-color-adjust:exact; print-color-adjust:exact}
+  }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="bar-in">
+    <span class="brand">CI · <span class="l">line by line</span></span>
+    <nav class="idx" id="idx" aria-label="Jump to figure">
+      <a href="#c1" title="What is this file, and when does it run?">1</a>
+      <a href="#c2" title="uses: vs run: — and why step 1 exists">2</a>
+      <a href="#c3" title="The eight steps, and the gate">3</a>
+      <a href="#c4" title="Why two tokens?">4</a>
+      <a href="#c5" title="What does permissions: permit?">5</a>
+      <a href="#c6" title="How docker push became a Package">6</a>
+      <a href="#c7" title="sed is find-and-replace — building the command up (1/2)">7</a>
+      <a href="#c8" title="Finishing the command: dots, separators, flags (2/2)">8</a>
+      <a href="#c9" title="Small lines, real pain">9</a>
+    </nav>
+    <button class="tbtn" id="tbtn" aria-label="Toggle theme"><span id="tico">☀</span> <span id="ttxt">Light</span></button>
+  </div>
+</div>
+
+<div class="deck">
+
+  <!-- ============================ 1 · WHAT IS THIS FILE ============================ -->
+  <figure class="dfig" id="c1">
+    <div class="dfig-head"><span class="dfig-num">1</span><h2>What is this file, and when does it run?</h2><span class="pill app">ci.yml · 99 lines</span></div>
+    <div class="dbody">
+
+      <div class="reveal">
+        <div class="blob app">EVENT<span class="bs">you pushed to main</span></div>
+        <div class="arr app"><span class="al">GitHub notices</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob ci">RUNNER<span class="bs">a clean computer starts</span></div>
+        <div class="arr ci"><span class="al">reads this file</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob ok">STEPS<span class="bs">commands, top to bottom</span></div>
+      </div>
+
+      <div class="doc app" style="margin-top:22px">
+        <div class="doc-h"><span>ci.yml · lines 13–16</span><span class="tag">WHEN IT RUNS</span></div>
+<pre><span class="ln">13</span><span class="k">on:</span>
+<span class="ln">14</span>  <span class="k">push:</span>
+<span class="ln">15</span>    <span class="k">branches:</span> [<span class="av">main</span>]
+<span class="ln">16</span>  <span class="k">workflow_dispatch:</span>          <span class="c"># lets you trigger a run by hand from the Actions tab</span></pre>
+      </div>
+
+      <p class="ana">two triggers: <b>a push to main</b>, or <b>a Run workflow button</b> in the Actions tab. Nothing else starts it.</p>
+
+      <div class="note ci"><b>runner</b> = <span class="mono">runs-on: ubuntu-latest</span> (line 34) — a fresh, empty computer GitHub rents you for two minutes, then throws away.</div>
+
+      <div class="folder app" style="margin-top:18px">
+        <div class="folder-h"><span>the whole file, four parts</span><span class="tag">SKELETON</span></div>
+        <div class="file"><span class="fn">on: <span class="lnn">13</span></span><span class="fd"><b>WHEN</b> it runs</span></div>
+        <div class="file"><span class="fn">env: <span class="lnn">18</span></span><span class="fd"><b>NAMES</b> written once, used all the way down</span></div>
+        <div class="file"><span class="fn">permissions: <span class="lnn">28</span></span><span class="fd"><b>WHAT IT MAY DO</b> — figure 5</span></div>
+        <div class="file"><span class="fn">jobs: <span class="lnn">32</span></span><span class="fd"><b>WHAT IT DOES</b> — one job, eight steps</span></div>
+      </div>
+
+      <div class="take"><b>Read any pipeline in this order:</b> when → what may it do → what does it do.</div>
+    </div>
+  </figure>
+
+  <!-- ============================ 2 · USES VS RUN ============================ -->
+  <figure class="dfig" id="c2">
+    <div class="dfig-head"><span class="dfig-num">2</span><h2>Why must step 1 clone the repo the file lives in?</h2><span class="pill app">uses: vs run:</span></div>
+    <div class="dbody">
+
+      <div class="defs two" style="margin-top:0">
+        <div class="def app"><div class="dt">run:</div><div class="dd">A command <b>you</b> type. Handed straight to bash on the runner. <b>6 of the 8 steps.</b></div></div>
+        <div class="def cfg"><div class="dt">uses:</div><div class="dd">Someone else&rsquo;s ready-made step, addressed like a repo: <b>owner / repo @ tag</b>. <b>2 of the 8 steps.</b></div></div>
+      </div>
+
+      <div class="doc cfg" style="margin-top:14px">
+        <div class="doc-h"><span>ci.yml · lines 36–37</span><span class="tag">uses: · STEP 1</span></div>
+<pre>- <span class="k">name:</span> Check out the code
+  <span class="k">uses:</span> <span class="cv">actions/checkout@v4</span></pre>
+      </div>
+      <p class="ana"><span class="mono">actions/checkout@v4</span> = the repo <b>github.com/actions/checkout</b>, at the version tagged <b>v4</b>. Line 75 runs the <b>same action again</b> for <span class="mono">notes-gitops</span>.</p>
+      <div class="doc app" style="margin-top:12px">
+        <div class="doc-h"><span>ci.yml · lines 45–46</span><span class="tag">run: · STEP 3</span></div>
+<pre>- <span class="k">name:</span> Build the image
+  <span class="k">run:</span> docker build -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" .</pre>
+      </div>
+
+      <div class="verdict bad">The runner starts <b>completely empty</b> — it does not have your code. <b>checkout is what clones it.</b></div>
+
+      <div class="split" style="margin-top:14px">
+        <div class="term bad">
+          <div class="term-h"><span>delete line 37, then build</span><span class="tag">SAME MACHINE, NO CLONE</span></div>
+<pre><span class="p">$</span> ls
+<span class="cm">(nothing)</span>
+<span class="p">$</span> docker build .
+<span class="r">ERROR: open Dockerfile:
+  no such file or directory</span></pre>
+        </div>
+        <div class="pane bad">
+          <div class="pane-h"><span class="mk">!</span> <span class="mono">@v4</span> is a moving tag</div>
+          <ul>
+            <li>The owner can point <span class="mono">v4</span> at new code any time.</li>
+            <li>Hardened setups pin a <b>full commit SHA</b> — <span class="mono">actions/checkout@8f4b7f8…</span> — so the action cannot change under you.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="take"><b><span class="mono">run:</span> is a command. <span class="mono">uses:</span> is someone else&rsquo;s step.</b> The machine is empty, so the file fetches its own code first.</div>
+    </div>
+  </figure>
+
+  <!-- ============================ 3 · EIGHT STEPS + THE GATE ============================ -->
+  <figure class="dfig" id="c3">
+    <div class="dfig-head"><span class="dfig-num">3</span><h2>Eight steps — and which one is the gate?</h2><span class="pill warn">order is the design</span></div>
+    <div class="dbody">
+
+      <div class="steps">
+        <div class="stp app"><div class="sn">1</div><div class="body"><span class="sl">Check out the code <span class="ln">line 36</span></span></div></div>
+        <div class="stp app"><div class="sn">2</div><div class="body"><span class="sl">Work out the image path <span class="ln">line 39</span></span></div></div>
+        <div class="stp app"><div class="sn">3</div><div class="body"><span class="sl">Build the image <span class="ln">line 45</span></span></div></div>
+
+        <div class="stp gate">
+          <div class="sn">4</div>
+          <div class="body"><span class="sl">🚦 Smoke-test the image before publishing <span class="ln">line 48</span> — THE GATE</span>
+            <span class="cmd">curl -fsS http://localhost:8080/healthz</span>
+            <div class="res"><b>-f</b> = fail on any HTTP error → the step fails → <b>the job stops here</b>. No special feature: a command allowed to say no.</div>
+          </div>
+        </div>
+
+        <div class="stp ci"><div class="sn">5</div><div class="body"><span class="sl">Log in to GHCR <span class="ln">line 60</span></span></div></div>
+        <div class="stp push"><div class="sn">6</div><div class="body"><span class="sl">Push both tags <span class="ln">line 63</span> — the first thing that leaves the machine</span></div></div>
+        <div class="stp handoff"><div class="sn">7</div><div class="body"><span class="sl">Check out the GitOps repo <span class="ln">line 74</span></span></div></div>
+        <div class="stp handoff"><div class="sn">8</div><div class="body"><span class="sl">Write the new image tag into the GitOps repo <span class="ln">line 81</span></span></div></div>
+      </div>
+
+      <div class="verdict bad" style="margin-top:20px">Line <b>48</b> runs before line <b>63</b>. A broken image <b>never reaches the registry</b> — so it can never be deployed later by accident.</div>
+
+      <div class="defs two">
+        <div class="def"><div class="dt">“CI runs my tests”</div><div class="dd">A red tick <b>informs</b> a human. The broken image is already published.</div></div>
+        <div class="def bad"><div class="dt">“CI is a gate”</div><div class="dd">Failure <b>removes the possibility</b> — steps 5–8 never run.</div></div>
+      </div>
+
+      <div class="take"><b>Same test, different line number.</b> Move 48 below 63 and the pipeline publishes broken images, then mentions it.</div>
+    </div>
+  </figure>
+
+  <!-- ============================ 4 · TWO TOKENS ============================ -->
+  <figure class="dfig" id="c4">
+    <div class="dfig-head"><span class="dfig-num">4</span><h2>Why two tokens, and not one?</h2><span class="pill tok">token = a password for a program</span></div>
+    <div class="dbody">
+
+      <div class="doc ci">
+        <div class="doc-h"><span>ci.yml · lines 60–61</span><span class="tag">TOKEN 1 · YOU NEVER MADE IT</span></div>
+<pre class="sm">- <span class="k">name:</span> Log in to GHCR
+  <span class="k">run:</span> echo "<span class="iv">${{ secrets.GITHUB_TOKEN }}</span>" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin</pre>
+      </div>
+
+      <div class="doc cfg" style="margin-top:14px">
+        <div class="doc-h"><span>ci.yml · lines 74–79</span><span class="tag">TOKEN 2 · YOU CUT THIS ONE</span></div>
+<pre class="sm">- <span class="k">name:</span> Check out the GitOps repo
+  <span class="k">uses:</span> actions/checkout@v4
+  <span class="k">with:</span>
+    <span class="k">repository:</span> <span class="cv">${{ github.repository_owner }}/${{ env.GITOPS_REPO }}</span>
+    <span class="k">token:</span> <span class="iv">${{ secrets.GITOPS_TOKEN }}</span>
+    <span class="k">path:</span> <span class="cv">gitops</span></pre>
+      </div>
+
+      <div class="split" style="margin-top:18px">
+        <div class="pane ci">
+          <div class="pane-h"><span class="mk">🔑</span> GITHUB_TOKEN</div>
+          <ul>
+            <li><b>Minted automatically</b> for every run. It is not in your settings — you never made it.</li>
+            <li><b>Expires when the job ends.</b></li>
+            <li>Works <b>only on the repo running the workflow</b>. No setting widens that.</li>
+          </ul>
+          <div class="rline yes"><span class="rr">✓</span> notes-application</div>
+          <div class="rline no"><span class="rr">✗</span> notes-gitops — cannot even clone</div>
+        </div>
+        <div class="pane cfg">
+          <div class="pane-h"><span class="mk">🗝</span> GITOPS_TOKEN</div>
+          <ul>
+            <li>A <b>fine-grained PAT</b> — a token you create by hand for a program to act as you.</li>
+            <li>Exists because <b>step 8 writes to a different repo</b>.</li>
+            <li>Scope: <b>notes-gitops only · Contents: Read and write</b>.</li>
+          </ul>
+          <div class="rline no"><span class="rr">✗</span> notes-application — not in its list</div>
+          <div class="rline yes"><span class="rr">✓</span> notes-gitops — clone, commit, push</div>
+        </div>
+      </div>
+
+      <p class="ana"><b>A key cut for exactly one door</b> — not the master key to the building.</p>
+
+      <div class="defs three">
+        <div class="def ci"><div class="dt">secrets are write-only</div><div class="dd">No <b>Reveal</b> button, ever. You replace one; you never read it back.</div></div>
+        <div class="def ci"><div class="dt">masked in logs</div><div class="dd">Printed values come out as <b><span class="mono">***</span></b>, automatically.</div></div>
+        <div class="def ci"><div class="dt">no fork PRs</div><div class="dd">A PR from someone else&rsquo;s fork gets <b>no secrets at all</b>.</div></div>
+      </div>
+
+      <div class="alert"><b>Common mistake: <span class="mono">Administration</span> instead of <span class="mono">Contents</span>.</b> It grants repo <b>deletion</b> — and still cannot write files, so CI fails anyway. <b><span class="mono">Contents</span> means the files.</b> Value shown once, e.g. <span class="mono">github_pat_xxxxxxxx</span> — never in a file, a slide or a screenshot.</div>
+    </div>
+  </figure>
+
+  <!-- ============================ 5 · PERMISSIONS ============================ -->
+  <figure class="dfig" id="c5">
+    <div class="dfig-head"><span class="dfig-num">5</span><h2>What does <span class="mono">permissions:</span> actually permit?</h2><span class="pill tok">four words</span></div>
+    <div class="dbody">
+
+      <div class="doc ci">
+        <div class="doc-h"><span>ci.yml · lines 28–30 — the whole block</span><span class="tag">LEAST PRIVILEGE</span></div>
+<pre class="big"><span class="ln">28</span><span class="k">permissions:</span>
+<span class="ln">29</span>  <span class="k">contents:</span> <span class="iv">read</span>              <span class="c"># read THIS repo</span>
+<span class="ln">30</span>  <span class="k">packages:</span> <span class="iv">write</span>             <span class="c"># push to GHCR (ghcr.io/&lt;you&gt;/notes-application)</span></pre>
+      </div>
+
+      <div class="lines">
+        <div class="lrow key"><span class="lc">contents: read</span><span class="ld">Clone this repo — what <b>step 1</b> needs.</span></div>
+        <div class="lrow key"><span class="lc">packages: write</span><span class="ld">Publish images — what <b>steps 5 and 6</b> need. Remove it and <span class="mono">docker push</span> is refused.</span></div>
+      </div>
+
+      <div class="verdict bad" style="margin-top:20px">Now read what is <b>absent</b>: there is no <b>contents: write</b>. This pipeline <b>can never commit to its own repo</b>. Anything unlisted is <b>no access</b>.</div>
+
+      <div class="note ci"><b>This block sets what GITHUB_TOKEN may do</b> — nothing else. <span class="mono">GITOPS_TOKEN</span> carries its own permissions from the day you cut it. No block at all = inherit the repo default, which used to be write-almost-everything.</div>
+
+      <div class="take"><b>Read a permissions block backwards:</b> not “what can it do?” but “what did they choose not to give it?”</div>
+    </div>
+  </figure>
+
+  <!-- ============================ 6 · PUSH -> PACKAGE ============================ -->
+  <figure class="dfig" id="c6">
+    <div class="dfig-head"><span class="dfig-num">6</span><h2>How did <span class="mono">docker push</span> become a “Package” on the repo?</h2><span class="pill ok">registry = the image shelf</span></div>
+    <div class="dbody">
+
+      <div class="doc ok">
+        <div class="doc-h"><span>ci.yml · lines 67–68</span><span class="tag">THE PUSH</span></div>
+<pre>docker push <span class="ov">"$IMAGE:$GITHUB_SHA"</span>
+docker push <span class="ov">"$IMAGE:latest"</span></pre>
+      </div>
+
+      <div class="reveal" style="margin-top:14px">
+        <div class="blob ok">ghcr.io<span class="bs">GitHub&rsquo;s registry</span></div>
+        <div class="arr ok"><span class="al">/</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob ci">&lt;owner&gt;<span class="bs">your ACCOUNT, lowercased</span></div>
+        <div class="arr ok"><span class="al">/</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob app">notes-application<span class="bs">IMAGE_NAME, line 24</span></div>
+      </div>
+      <p class="ana"><b>No repository name anywhere in that path.</b> The package belongs to the account.</p>
+
+      <div class="split" style="margin-top:18px">
+        <div class="pane ok">
+          <div class="pane-h"><span class="mk">✓</span> so why does it show on the repo?</div>
+          <ul>
+            <li>Line 61 signs in with <b>GITHUB_TOKEN</b> as the password — that is what <span class="mono">packages: write</span> authorises.</li>
+            <li>That token was minted <b>by one repo&rsquo;s workflow</b>, so GHCR <b>links the package to that repo</b>.</li>
+            <li>Hence the <b>Packages</b> tab — and it inherited <b>public</b> from the public repo.</li>
+          </ul>
+        </div>
+        <div class="pane bad">
+          <div class="pane-h"><span class="mk">!</span> the same rule, biting</div>
+          <ul>
+            <li>The link is made by the <b>first repo ever to publish that name</b>, and it sticks.</li>
+            <li>A second repo pushing the same name is <b>refused</b>.</li>
+            <li>No setting on the new repo can override it.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="term bad" style="margin-top:18px">
+        <div class="term-h"><span>step “Push both tags”</span><span class="tag">A REAL FAILURE FROM THIS COURSE</span></div>
+<pre><span class="p">$</span> docker push "ghcr.io/&lt;you&gt;/notes-api:9f2c1a…"
+<span class="r">denied: permission_denied: write_package</span>   <span class="cm">← notes-api was linked to an earlier repo</span></pre>
+      </div>
+
+      <div class="doc ci" style="margin-top:18px">
+        <div class="doc-h"><span>ci.yml · lines 23–24 — the fix, written into the file</span><span class="tag">ONE WORD</span></div>
+<pre><span class="ln">23</span>  <span class="c"># A distinct package name avoids that entirely.</span>
+<span class="ln">24</span>  <span class="k">IMAGE_NAME:</span> <span class="ov">notes-application</span>            <span class="c"># the image this repo publishes</span></pre>
+      </div>
+
+      <div class="take"><b>One rule, both halves:</b> “GHCR links a package to the repo that first published it” is the convenience <b>and</b> the failure.</div>
+    </div>
+  </figure>
+
+  <!-- ============================ 7 · BUILDING THE SED LINE (1/2) ============================
+       Rebuilt as a step-by-step build-up: each step is motivated by a problem the previous one
+       created. The finished command is NOT shown until the end of figure 8.
+       Commands tagged BUILDING IT UP / NOT THE FILE are constructed for teaching (pre.demo);
+       the only verbatim file quotes here are deployment.yaml line 32 and, in figure 8, ci.yml line 87. -->
+  <figure class="dfig" id="c7">
+    <div class="dfig-head"><span class="dfig-num">7</span><h2><span class="mono">sed</span> is find-and-replace. So why isn&rsquo;t it one line?</h2><span class="pill cfg">building it up · 1 of 2</span></div>
+    <div class="dbody">
+
+      <div class="sh"><span class="sn2">1</span><span class="st2">sed is find-and-replace<small>the same thing as Ctrl+H in an editor — nothing more</small></span></div>
+      <div class="doc demo app">
+        <div class="doc-h"><span>the whole shape of the command</span><span class="tag">TEACHING EXAMPLE · NOT THE FILE</span></div>
+<pre class="demo big">sed "<span class="iv">s</span>/<span class="av">cat</span>/<span class="ov">dog</span>/"</pre>
+      </div>
+      <div class="defs">
+        <div class="def ci"><div class="dt">s</div><div class="dd"><b>substitute</b> — “find-and-replace”.</div></div>
+        <div class="def app"><div class="dt">cat</div><div class="dd">the thing to <b>find</b>.</div></div>
+        <div class="def ok"><div class="dt">dog</div><div class="dd">what to <b>replace it with</b>.</div></div>
+        <div class="def"><div class="dt">/&nbsp;&nbsp;/&nbsp;&nbsp;/</div><div class="dd">just <b>separators</b> — they mark where each part ends. That is all.</div></div>
+      </div>
+
+      <div class="sh"><span class="sn2">2</span><span class="st2">the actual job<small>one line of one file, in the other repo</small></span></div>
+      <div class="doc bad">
+        <div class="doc-h"><span>notes-gitops/apps/notes-api/deployment.yaml · line 32</span><span class="tag">BEFORE · NOTE THE 8 SPACES</span></div>
+<pre class="sm"><span class="ws">        </span><span class="k">image:</span> <span class="bv">ghcr.io/sohamkaralkar/notes-api:0.6.0</span>   <span class="c"># ← CI rewrites this line on every push</span></pre>
+      </div>
+      <div class="doc demo ok" style="margin-top:12px">
+        <div class="doc-h"><span>what we need instead</span><span class="tag">AFTER</span></div>
+<pre class="demo sm"><span class="ws">        </span><span class="k">image:</span> <span class="ov">ghcr.io/&lt;you&gt;/notes-application:9f2c1a…</span></pre>
+      </div>
+
+      <div class="sh bad"><span class="sn2">3</span><span class="st2">the obvious attempt — and why it breaks<small>replace the whole line · the # instead of / is figure 8, ignore it for now</small></span></div>
+      <div class="term bad">
+        <div class="term-h"><span>find “the whole line”, replace it</span><span class="tag">THIS REALLY IS THE OUTPUT</span></div>
+<pre><span class="p">$</span> sed -E "s#.*#image: NEW#"
+<span class="r">image: NEW</span>   <span class="cm">← flush left. the 8 spaces are gone</span></pre>
+      </div>
+      <div class="verdict bad">In YAML, <b>indentation IS the structure</b> — that file no longer parses. <b>So: keep the front of the line, and replace only the back.</b></div>
+
+      <div class="sh ok"><span class="sn2">4</span><span class="st2">the fix: remember a piece, put it back<small>this is the one idea in the whole figure</small></span></div>
+      <div class="doc demo ok">
+        <div class="doc-h"><span>keep <span class="mono">image: </span>, replace what follows</span><span class="tag">BUILDING IT UP · NOT THE FILE YET</span></div>
+<pre class="demo big">sed -E "s#<span class="ov">(image: )</span>.*#<span class="ov">\1</span>NEW#"</pre>
+      </div>
+      <div class="pair">
+        <span class="pc">( )</span><span class="pt">remember this bit</span>
+        <span class="pa" aria-hidden="true"></span>
+        <span class="pc">\1</span><span class="pt">paste the first remembered bit back here</span>
+      </div>
+      <div class="doc demo ok" style="margin-top:12px">
+        <div class="doc-h"><span>the result</span><span class="tag">INDENTATION INTACT</span></div>
+<pre class="demo sm"><span class="ws">        </span><span class="ov">image: </span>NEW</pre>
+      </div>
+      <p class="ana">the <b>8 spaces</b> survived because they were <b>never matched</b> — sed only replaces what it matched. <b><span class="mono">image: </span></b> was matched, but <span class="mono">( )</span> remembered it and <span class="mono">\1</span> pasted it straight back. Only the address changed.</p>
+
+      <div class="take"><b><span class="mono">( )</span> remembers, <span class="mono">\1</span> puts it back.</b> Everything in figure 8 is detail on top of that.</div>
+    </div>
+  </figure>
+
+  <!-- ============================ 8 · BUILDING THE SED LINE (2/2) ============================ -->
+  <figure class="dfig" id="c8">
+    <div class="dfig-head"><span class="dfig-num">8</span><h2>Finishing the command: dots, separators, flags</h2><span class="pill cfg">building it up · 2 of 2</span></div>
+    <div class="dbody">
+
+      <div class="sh ci"><span class="sn2">5</span><span class="st2">two small pattern pieces, each with a reason</span></div>
+      <div class="defs two">
+        <div class="def ci"><div class="dt">ghcr\.io/</div><div class="dd">A plain <span class="mono">.</span> means <b>ANY character</b> — so <span class="mono">ghcr.io</span> would also match <span class="mono">ghcrXio</span>. <b><span class="mono">\.</span> means an actual dot.</b></div></div>
+        <div class="def ci"><div class="dt">.*</div><div class="dd"><span class="mono">.</span> = any character, <span class="mono">*</span> = any number of them → <b>everything to the end of the line</b>: the old name, the old tag, and the trailing comment. All discarded.</div></div>
+      </div>
+      <div class="doc demo cfg" style="margin-top:12px">
+        <div class="doc-h"><span>the pattern so far</span><span class="tag">BUILDING IT UP · NOT THE FILE YET</span></div>
+<pre class="demo big">sed -E "s#(image: )<span class="iv">ghcr\.io/.*</span>#\1NEW#"</pre>
+      </div>
+
+      <div class="sh bad"><span class="sn2">6</span><span class="st2">the second annoyance: the replacement is full of slashes</span></div>
+      <div class="doc demo bad">
+        <div class="doc-h"><span>with <span class="mono">/</span>: sed hits the first slash in your replacement and thinks the command ended there</span><span class="tag">CAN&rsquo;T READ THIS</span></div>
+<pre class="demo sm">sed -E "s/(image: )ghcr\.io\/.*/\1ghcr.io<span class="bv">/</span>&lt;you&gt;<span class="bv">/</span>notes-application:9f2c1a…/"</pre>
+      </div>
+      <div class="doc demo ok" style="margin-top:12px">
+        <div class="doc-h"><span>fix: pick a character that is not in your text. Here, <span class="mono">#</span></span><span class="tag">NOT DEEP · ANY CHARACTER WORKS</span></div>
+<pre class="demo sm">sed -E "s<span class="ov">#</span>(image: )ghcr\.io/.*<span class="ov">#</span>\1ghcr.io/&lt;you&gt;/notes-application:9f2c1a…<span class="ov">#</span>"</pre>
+      </div>
+
+      <div class="split" style="margin-top:14px">
+        <div>
+          <div class="sh"><span class="sn2">7</span><span class="st2">only now, the two flags</span></div>
+          <div class="defs" style="grid-template-columns:minmax(0,1fr); margin-top:0">
+            <div class="def app"><div class="dt">-i</div><div class="dd"><b>In place</b> — actually change the file. Without it sed just <b>prints</b>, and the file is untouched.</div></div>
+            <div class="def app"><div class="dt">-E</div><div class="dd">The dialect where <span class="mono">( )</span> is a group. Without it you would write <span class="mono">\(</span> and <span class="mono">\)</span>. <b>Cosmetic.</b></div></div>
+          </div>
+        </div>
+        <div>
+          <div class="sh"><span class="sn2">8</span><span class="st2">what sed actually receives</span></div>
+          <div class="def ci" style="margin-bottom:10px"><div class="dd">The command is in <b>DOUBLE quotes</b>, so <b>the shell</b> substitutes the variables before sed ever runs. <b>sed never sees <span class="mono">${IMAGE}</span>.</b></div></div>
+          <div class="doc demo ci">
+            <div class="doc-h"><span>what sed is handed</span><span class="tag">AFTER EXPANSION</span></div>
+<pre class="demo sm">s#(image: )ghcr\.io/.*#\1<span class="ov">ghcr.io/&lt;you&gt;/notes-application:9f2c1a…</span>#</pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="doc cfg" style="margin-top:16px">
+        <div class="doc-h"><span>ci.yml · line 87 — complete</span><span class="tag">VERBATIM FROM THE FILE</span></div>
+<pre class="big">sed -i -E "s#(image: )ghcr\.io/.*#\1${IMAGE}:${GITHUB_SHA}#" "$MANIFEST"</pre>
+      </div>
+
+      <div class="defs three">
+        <div class="def cfg"><div class="dt">why <span class="mono">ghcr.io/.*</span>, not the image name?</div><div class="dd">The manifest <b>ships pointing at the course&rsquo;s public image</b> so your first sync works. This is the commit that switches it to <b>yours</b>.</div></div>
+        <div class="def"><div class="dt">why not the comment above it?</div><div class="dd">That line has <span class="mono">image:</span> but <b>no <span class="mono">ghcr.io</span> next to it</b>. Both halves must be adjacent.</div></div>
+        <div class="def bad"><div class="dt">macOS aside</div><div class="dd"><span class="mono">sed -i</span> with no suffix is <b>GNU sed</b> — what the runner has. On a Mac you must write <span class="mono">sed -i '' -E "…"</span>.</div></div>
+      </div>
+
+      <div class="verdict good">Keep <b>image: </b> and its indentation, throw away everything from <b>ghcr.io</b> to the end of the line, and write the new address in its place. <b>That edit, committed and pushed, IS the deploy.</b></div>
+    </div>
+  </figure>
+
+  <!-- ============================ 9 · SMALL LINES, REAL PAIN ============================ -->
+  <figure class="dfig" id="c9">
+    <div class="dfig-head"><span class="dfig-num">9</span><h2>Four small lines that prevent real pain</h2><span class="pill ok">the gotchas</span></div>
+    <div class="dbody">
+
+      <div class="doc app">
+        <div class="doc-h"><span>1 · ci.yml · line 43</span><span class="tag">$GITHUB_ENV</span></div>
+<pre class="sm"><span class="k">run:</span> echo "IMAGE=ghcr.io/<span class="iv">${GITHUB_REPOSITORY_OWNER,,}</span>/${IMAGE_NAME}" &gt;&gt; <span class="av">"$GITHUB_ENV"</span></pre>
+      </div>
+      <div class="defs three">
+        <div class="def bad"><div class="dt">every step = a new shell</div><div class="dd">A normal variable set here would <b>vanish</b> by the next step.</div></div>
+        <div class="def app"><div class="dt">&gt;&gt; "$GITHUB_ENV"</div><div class="dd">Append <b>NAME=value</b> to this special file → <b>$IMAGE exists in all later steps</b>.</div></div>
+        <div class="def ci"><div class="dt">${VAR,,}</div><div class="dd">Bash&rsquo;s <b>lowercase</b> trick. GHCR demands a lowercase owner; GitHub keeps your casing. Forget it → baffling auth error.</div></div>
+      </div>
+
+      <div class="cut cfg" style="margin-top:22px"><span>2 · the idempotence guard</span></div>
+
+      <div class="doc cfg">
+        <div class="doc-h"><span>ci.yml · lines 90–95</span><span class="tag">SAFE TO RUN TWICE</span></div>
+<pre class="sm"><span class="ln">90</span>git add "$MANIFEST"
+<span class="ln">91</span><span class="k">if</span> git diff --cached --quiet; <span class="k">then</span>
+<span class="ln">92</span>  echo "image tag unchanged — nothing to deploy"; <span class="ov">exit 0</span>
+<span class="ln">93</span><span class="k">fi</span>
+<span class="ln">94</span>git commit -m "deploy ${IMAGE_NAME}:${GITHUB_SHA}"
+<span class="ln">95</span>git push</pre>
+      </div>
+      <div class="defs three">
+        <div class="def"><div class="dt">re-run the same commit</div><div class="dd">Same SHA → <b>sed writes what is already there</b> → nothing staged.</div></div>
+        <div class="def bad"><div class="dt">without the guard</div><div class="dd"><span class="mono">git commit</span> fails → <b>the job goes red for no real reason</b>.</div></div>
+        <div class="def ok"><div class="dt">exit 0</div><div class="dd">Ends the step <b>green</b>, and keeps empty commits out of the deploy history.</div></div>
+      </div>
+
+      <div class="cut cfg" style="margin-top:18px"><span>3 · two repos, one machine &nbsp;·&nbsp; 4 · the honest caveat</span></div>
+
+      <div class="split">
+        <div class="pane ci">
+          <div class="pane-h"><span class="mk">3</span> lines 79 &amp; 82</div>
+          <div class="doc ci">
+<pre><span class="ln">79</span>    <span class="k">path:</span> <span class="cv">gitops</span>
+<span class="ln">82</span><span class="k">working-directory:</span> <span class="cv">gitops</span></pre>
+          </div>
+          <ul>
+            <li><b><span class="mono">path:</span></b> puts the other repo in a <b>subfolder</b> — it does not overwrite your code.</li>
+            <li><b><span class="mono">working-directory:</span></b> runs the <span class="mono">sed</span> in there.</li>
+          </ul>
+        </div>
+        <div class="pane bad">
+          <div class="pane-h"><span class="mk">4</span> “CI can&rsquo;t retrigger itself”</div>
+          <ul>
+            <li>Pushes made with <b>GITHUB_TOKEN</b> start no new runs — <b>but this push uses a PAT</b>.</li>
+            <li><b>PAT pushes DO trigger workflows</b>, just like a human push.</li>
+            <li>Nothing loops today only because <b>notes-gitops has no workflow</b>. Add one and you get a loop.</li>
+          </ul>
+          <span class="stamp">a property of the setup, not a law</span>
+        </div>
+      </div>
+
+      <div class="take"><b>A pipeline is not magic:</b> commands on a computer that starts empty and is allowed to do very little.</div>
+    </div>
+  </figure>
+
+</div>
+
+<script>
+  /* theme toggle — LIGHT by default (system preference deliberately ignored), persisted */
+  (function(){
+    var root=document.documentElement, b=document.getElementById('tbtn'),
+        i=document.getElementById('tico'), x=document.getElementById('ttxt');
+    if(root.getAttribute('data-theme')!=='dark') root.setAttribute('data-theme','light');
+    function cur(){ return root.getAttribute('data-theme')==='dark' ? 'dark' : 'light'; }
+    function paint(){var d=cur()==='dark'; i.textContent=d?'☾':'☀'; x.textContent=d?'Dark':'Light';}
+    b.addEventListener('click',function(){var n=cur()==='dark'?'light':'dark'; root.setAttribute('data-theme',n);
+      try{localStorage.setItem('l17-ci-theme',n);}catch(e){} paint();});
+    paint();
+  })();
+
+  /* index highlight + arrow-key nav — the presenter's primary control */
+  (function(){
+    var figs=[].slice.call(document.querySelectorAll('.dfig'));
+    var links={}; document.querySelectorAll('.idx a').forEach(function(a){links[a.getAttribute('href').slice(1)]=a;});
+    var nav=document.getElementById('idx');
+    function barh(){ return parseInt(getComputedStyle(document.documentElement).getPropertyValue('--barh'),10)||74; }
+    function go(k){ var f=figs[k]; if(!f) return;
+      window.scrollTo({top:Math.max(0,f.getBoundingClientRect().top+window.scrollY-barh()-10), behavior:'smooth'}); }
+    if('IntersectionObserver' in window){
+      var vis=new Set();
+      var io=new IntersectionObserver(function(es){
+        es.forEach(function(e){ if(e.isIntersecting) vis.add(e.target.id); else vis.delete(e.target.id); });
+        for(var k=0;k<figs.length;k++){ var id=figs[k].id;
+          if(vis.has(id)){
+            Object.keys(links).forEach(function(x){links[x].classList.toggle('on',x===id);});
+            var a=links[id]; if(nav&&a){ nav.scrollTo({left:a.offsetLeft-nav.clientWidth/2+a.offsetWidth/2, behavior:'smooth'}); }
+            break; } }
+      },{rootMargin:'-12% 0px -70% 0px'});
+      figs.forEach(function(f){io.observe(f);});
+    }
+    function curIndex(){ var y=window.scrollY+barh()+40, best=0;
+      for(var k=0;k<figs.length;k++){ if(figs[k].offsetTop<=y) best=k; } return best; }
+    /* ↑/↓ reveal the rest of a figure that is taller than the projected screen,
+       then move on. ←/→ always jump figure to figure. */
+    function step(dir){
+      var i=curIndex(), f=figs[i], page=(window.innerHeight-barh())*0.75;
+      var top=f.offsetTop-barh()-10, bottom=f.offsetTop+f.offsetHeight;
+      if(dir>0 && bottom > window.scrollY+window.innerHeight+8){
+        window.scrollTo({top:window.scrollY+page, behavior:'smooth'}); return; }
+      if(dir<0 && window.scrollY > top+8){
+        window.scrollTo({top:Math.max(0,window.scrollY-page), behavior:'smooth'}); return; }
+      go(Math.min(figs.length-1,Math.max(0,i+dir)));
+    }
+    document.addEventListener('keydown',function(e){
+      if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if(e.key==='ArrowRight'){ e.preventDefault(); go(Math.min(figs.length-1,curIndex()+1)); }
+      else if(e.key==='ArrowLeft'){ e.preventDefault(); go(Math.max(0,curIndex()-1)); }
+      else if(e.key==='ArrowDown'){ e.preventDefault(); step(1); }
+      else if(e.key==='ArrowUp'){ e.preventDefault(); step(-1); }
+    });
+  })();
+</script>
+</body>
+</html>

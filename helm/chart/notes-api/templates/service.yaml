@@ -1,0 +1,13 @@
+# The Service — unchanged from the app you know, port pulled into values so it and the
+# Ingress can never disagree (both read .Values.service.port).
+apiVersion: v1
+kind: Service
+metadata:
+  name: notes-api
+spec:
+  type: ClusterIP
+  selector:
+    app: notes-api
+  ports:
+  - port: {{ .Values.service.port }}
+    targetPort: 8080

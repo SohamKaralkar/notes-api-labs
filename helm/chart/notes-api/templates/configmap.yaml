@@ -1,0 +1,9 @@
+# The the Config lab ConfigMap — now a template. The two data values come from values.yaml,
+# so a student changes log level or greeting in ONE place, not by editing YAML.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: notes-config
+data:
+  log_level: {{ .Values.config.logLevel | quote }}
+  greeting: {{ .Values.config.greeting | quote }}

@@ -1,0 +1,781 @@
+<!doctype html>
+<!--
+  the Probes lab · The three probes — diagrams.
+  Self-contained (no CDN, offline). Number chips up top, or ← / → arrow keys; theme toggle top-right.
+  Shared primitives (.flow .split .trio .pane .obj .kv .arr .steps .reveal .alert .subtle .tw table.sum .cold)
+  + this lecture's topology primitive (.topo .cluster .ns .pod .ctr .svc). Accents: readiness=teal, liveness=coral, startup=amber.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>the Probes lab · The Three Probes</title>
+<script>try{var t=localStorage.getItem('l11-theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<style>
+  /* ============================ TOKENS ============================ */
+  :root{
+    --paper:#eef1f4; --surface:#ffffff; --surface-2:#f5f8fa; --sunken:#eaeef2;
+    --ink:#172029; --ink-2:#3d4a57; --muted:#65727f; --faint:#8b97a3;
+    --hair:#dbe1e8; --hair-2:#c6cfd9;
+
+    --ready:#0f9e9e; --ready-tint:#e6f4f4; --ready-line:#bfe4e4; --ready-ink:#0b7c7c;  /* readiness — teal, the gentle traffic dial */
+    --live:#e0474c;  --live-tint:#fdecec;  --live-line:#f6cccd;  --live-ink:#c1343a;   /* liveness — coral/red, the violent kill (also alert/outage) */
+    --start:#bd7d18; --start-tint:#f9f0dd; --start-line:#ecd8b4; --start-ink:#8f5f11;  /* startup — amber, the boot shield */
+    --good:#2a9d63;  --good-tint:#e5f4ec;  --good-line:#bde3cd;  --good-ink:#1e7b4c;   /* healthy / Ready / RESTARTS 0 / self-heal */
+    --edge:#3457d5;  --edge-tint:#e9edfb;  --edge-line:#c7d2f4;  --edge-ink:#2c46b0;   /* kubelet / cluster machinery / shared dependency */
+
+    --shadow: 0 1px 2px rgba(20,30,42,.05), 0 10px 26px -14px rgba(20,30,42,.22);
+    --shadow-lg: 0 2px 6px rgba(20,30,42,.07), 0 26px 54px -24px rgba(20,30,42,.30);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  /* dark tokens — applied when OS is dark (unless user forced light), and when user forces dark */
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+    --paper:#0d141d; --surface:#141d28; --surface-2:#18222f; --sunken:#0f1721;
+    --ink:#e6edf4; --ink-2:#b7c3cf; --muted:#8494a2; --faint:#657483;
+    --hair:#253243; --hair-2:#324256;
+    --ready:#34d3cb; --ready-tint:#0e2a2a; --ready-line:#1d4a49; --ready-ink:#61e0d8;
+    --live:#ff6b6f;  --live-tint:#301416;  --live-line:#5a2528;  --live-ink:#ff9497;
+    --start:#e6ad52; --start-tint:#2c2109; --start-line:#523c14; --start-ink:#f2c878;
+    --good:#48c98a;  --good-tint:#0e2418;  --good-line:#1d4a32;  --good-ink:#71dba5;
+    --edge:#7f9cff;  --edge-tint:#141f3c;  --edge-line:#2c4275;  --edge-ink:#a8bcff;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 30px -16px rgba(0,0,0,.6);
+    --shadow-lg: 0 2px 8px rgba(0,0,0,.35), 0 28px 60px -24px rgba(0,0,0,.7);
+  }}
+  :root[data-theme="dark"]{
+    --paper:#0d141d; --surface:#141d28; --surface-2:#18222f; --sunken:#0f1721;
+    --ink:#e6edf4; --ink-2:#b7c3cf; --muted:#8494a2; --faint:#657483;
+    --hair:#253243; --hair-2:#324256;
+    --ready:#34d3cb; --ready-tint:#0e2a2a; --ready-line:#1d4a49; --ready-ink:#61e0d8;
+    --live:#ff6b6f;  --live-tint:#301416;  --live-line:#5a2528;  --live-ink:#ff9497;
+    --start:#e6ad52; --start-tint:#2c2109; --start-line:#523c14; --start-ink:#f2c878;
+    --good:#48c98a;  --good-tint:#0e2418;  --good-line:#1d4a32;  --good-ink:#71dba5;
+    --edge:#7f9cff;  --edge-tint:#141f3c;  --edge-line:#2c4275;  --edge-ink:#a8bcff;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 30px -16px rgba(0,0,0,.6);
+    --shadow-lg: 0 2px 8px rgba(0,0,0,.35), 0 28px 60px -24px rgba(0,0,0,.7);
+  }
+
+  /* ============================ BASE ============================ */
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth; scroll-padding-top:66px; -webkit-text-size-adjust:100%}
+  body{margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans);
+    font-size:17px; line-height:1.5; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility}
+  :focus-visible{outline:2.5px solid var(--ready); outline-offset:3px; border-radius:4px}
+  ::selection{background:var(--ready); color:#fff}
+  .mono{font-family:var(--mono)}
+
+  /* ============================ TOP BAR ============================ */
+  .bar{position:sticky; top:0; z-index:40; background:color-mix(in srgb,var(--paper) 88%, transparent);
+    backdrop-filter:blur(9px); border-bottom:1px solid var(--hair)}
+  .bar-in{max-width:1140px; margin:0 auto; padding:9px clamp(14px,3vw,26px); display:flex; align-items:center; gap:16px}
+  .brand{font-family:var(--mono); font-weight:650; font-size:14px; white-space:nowrap; letter-spacing:-.01em}
+  .brand .l{color:var(--ready-ink)}
+  .idx{display:flex; gap:5px; overflow-x:auto; scrollbar-width:none; flex:1; padding:2px 0}
+  .idx::-webkit-scrollbar{display:none}
+  .idx a{flex:0 0 auto; font-family:var(--mono); font-size:13px; color:var(--muted); text-decoration:none;
+    width:30px; height:30px; display:grid; place-items:center; border-radius:9px; border:1px solid var(--hair); white-space:nowrap}
+  .idx a:hover{background:var(--surface-2); color:var(--ink); border-color:var(--hair-2)}
+  .idx a.on{background:var(--ready-tint); color:var(--ready-ink); border-color:var(--ready-line)}
+  .idx a .n{opacity:.85}
+  .tbtn{flex:0 0 auto; font-family:var(--mono); font-size:12px; cursor:pointer; color:var(--ink-2);
+    background:var(--surface); border:1px solid var(--hair-2); border-radius:999px; padding:6px 11px}
+  .tbtn:hover{border-color:var(--muted); color:var(--ink)}
+
+  /* ============================ FIGURE ============================ */
+  .deck{max-width:1140px; margin:0 auto; padding:22px clamp(16px,4vw,40px) 56px}
+  .dfig{scroll-margin-top:66px; margin:26px 0; padding:clamp(20px,3vw,34px); border-radius:18px;
+    background:var(--surface); border:1px solid var(--hair); box-shadow:var(--shadow)}
+  .dfig-head{display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:4px}
+  .dfig-num{font-family:var(--mono); font-weight:700; font-size:13px; color:#fff; background:var(--ink);
+    width:26px; height:26px; border-radius:8px; display:grid; place-items:center; flex:0 0 auto}
+  .dfig h2{font-family:var(--mono); font-weight:650; font-size:clamp(17px,2.4vw,23px);
+    letter-spacing:-.015em; line-height:1.2; margin:0; text-wrap:balance}
+  .dfig-cap{color:var(--muted); font-size:14px; margin:14px 0 0; max-width:82ch; line-height:1.5}
+  .dfig-cap b{color:var(--ink-2)}
+  .dbody{margin-top:20px}
+
+  /* ---- object box ---- */
+  .obj{border:1.5px solid var(--hair-2); border-radius:12px; background:var(--surface-2); overflow:hidden; min-width:0}
+  .obj.ready{border-color:var(--ready-line)} .obj.svc{border-color:var(--ready-line)}
+  .obj.live{border-color:var(--live-line)} .obj.start{border-color:var(--start-line)}
+  .obj.good{border-color:var(--good-line)} .obj.pod{border-color:var(--good-line)}
+  .obj.edge{border-color:var(--edge-line)}
+  .obj-h{font-family:var(--mono); font-weight:650; font-size:13px; padding:9px 13px; border-bottom:1px solid var(--hair);
+    background:var(--surface); display:flex; gap:8px; align-items:center}
+  .obj.ready .obj-h,.obj.svc .obj-h{color:var(--ready-ink); background:var(--ready-tint)}
+  .obj.live .obj-h{color:var(--live-ink); background:var(--live-tint)}
+  .obj.start .obj-h{color:var(--start-ink); background:var(--start-tint)}
+  .obj.good .obj-h,.obj.pod .obj-h{color:var(--good-ink); background:var(--good-tint)}
+  .obj.edge .obj-h{color:var(--edge-ink); background:var(--edge-tint)}
+  .obj-h .kind{opacity:.7; font-weight:600}
+  .kv{display:flex; gap:10px; padding:7px 13px; font-family:var(--mono); font-size:13px; border-top:1px solid var(--hair)}
+  .kv:first-of-type{border-top:0}
+  .kv .k{color:var(--muted); min-width:96px} .kv .v{color:var(--ink)}
+
+  /* ---- flow + arrows ---- */
+  .flow{display:flex; flex-wrap:wrap; align-items:center; gap:10px; justify-content:center}
+  .stage{flex:1 1 210px; min-width:0; display:flex; flex-direction:column; gap:9px}
+  .stage-lab{font-family:var(--mono); font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); font-weight:650}
+  .stage-sub{font-size:12px; color:var(--muted); font-style:italic}
+  .arr{flex:0 0 auto; display:flex; flex-direction:column; align-items:center; gap:4px; color:var(--muted); padding:0 2px}
+  .arr .al{font-family:var(--mono); font-size:10.5px; color:var(--muted); white-space:nowrap; background:var(--sunken); padding:2px 7px; border-radius:6px; text-align:center}
+  .arr .ag::before{content:"\27F6"; font-size:22px; line-height:1; color:var(--ready)}
+  .arr.v{flex-direction:column; padding:4px 0}
+  .arr.v .ag::before{content:"\2193"}
+
+  /* ---- split / panes ---- */
+  .split{display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:stretch}
+  .trio{display:grid; grid-template-columns:repeat(3,1fr); gap:14px}
+  .pane{border:1.5px solid var(--hair-2); border-radius:14px; padding:18px; background:var(--surface-2); display:flex; flex-direction:column; gap:11px}
+  .pane.good{border-color:var(--good-line); background:var(--good-tint)}
+  .pane.bad{border-color:var(--live-line); background:var(--live-tint)}
+  .pane.ready{border-color:var(--ready-line); background:var(--ready-tint)}
+  .pane.live{border-color:var(--live-line); background:var(--live-tint)}
+  .pane.start{border-color:var(--start-line); background:var(--start-tint)}
+  .pane.edge{border-color:var(--edge-line); background:var(--edge-tint)}
+  .pane-h{display:flex; align-items:center; gap:9px; font-family:var(--mono); font-weight:650; font-size:15px}
+  .pane.good .pane-h{color:var(--good-ink)} .pane.bad .pane-h{color:var(--live-ink)}
+  .pane.ready .pane-h{color:var(--ready-ink)} .pane.live .pane-h{color:var(--live-ink)}
+  .pane.start .pane-h{color:var(--start-ink)} .pane.edge .pane-h{color:var(--edge-ink)}
+  .pane-h .mk{width:24px; height:24px; border-radius:7px; display:grid; place-items:center; font-size:14px; color:#fff; flex:0 0 auto}
+  .pane.good .mk{background:var(--good)} .pane.bad .mk{background:var(--live)}
+  .pane.ready .mk{background:var(--ready)} .pane.live .mk{background:var(--live)}
+  .pane.start .mk{background:var(--start)} .pane.edge .mk{background:var(--edge)}
+  .pane ul{margin:0; padding:0; list-style:none; display:grid; gap:8px}
+  .pane li{font-size:14px; color:var(--ink-2); padding-left:17px; position:relative; line-height:1.42}
+  .pane li::before{content:""; position:absolute; left:2px; top:8px; width:6px; height:6px; border-radius:2px; background:currentColor; opacity:.5}
+  .pane .stamp{margin-top:auto; align-self:flex-start; font-family:var(--mono); font-weight:700; font-size:12.5px;
+    letter-spacing:.02em; padding:.5em .8em; border-radius:9px; border:1.5px solid}
+  .pane.good .stamp{color:var(--good-ink); border-color:var(--good)}
+  .pane.bad .stamp{color:var(--live-ink); border-color:var(--live)}
+  .pane.ready .stamp{color:var(--ready-ink); border-color:var(--ready)}
+  .pane.live .stamp{color:var(--live-ink); border-color:var(--live)}
+  .pane.start .stamp{color:var(--start-ink); border-color:var(--start)}
+  .pane.edge .stamp{color:var(--edge-ink); border-color:var(--edge)}
+  .ana{font-size:12.5px; color:var(--muted); font-style:italic; border-top:1px dashed var(--hair-2); padding-top:9px; margin:2px 0 0}
+  .ana b{color:var(--ink-2); font-style:normal}
+
+  /* ---- reason cards (trio) ---- */
+  .reason{border:1.5px solid var(--live-line); background:var(--surface); border-radius:12px; padding:15px}
+  .reason .rt{font-family:var(--mono); font-weight:700; font-size:13px; color:var(--live-ink); margin-bottom:6px}
+  .reason .rd{font-size:13.5px; color:var(--ink-2); line-height:1.45}
+
+  /* ============================ CLUSTER TOPOLOGY ============================ */
+  .topo{display:flex; flex-direction:column; align-items:stretch; gap:0; max-width:640px; margin:0 auto}
+  .node-box{border:1.5px solid var(--hair-2); border-radius:11px; background:var(--surface-2); padding:12px 15px;
+    font-family:var(--mono); font-size:13px; text-align:center; color:var(--ink)}
+  .node-box .sub{display:block; font-size:11px; color:var(--muted); margin-top:4px; font-family:var(--sans)}
+  .cluster{position:relative; border:2px solid var(--edge-line); border-radius:16px; padding:28px 16px 18px; margin-top:14px; display:grid; gap:0}
+  .cluster::before{content:attr(data-label); position:absolute; top:-10px; left:16px; background:var(--surface);
+    padding:0 9px; font-family:var(--mono); font-size:11px; font-weight:650; letter-spacing:.07em; color:var(--edge-ink)}
+  .ns{position:relative; border:1.5px dashed var(--hair-2); border-radius:13px; padding:26px 14px 15px; margin-top:12px}
+  .ns::before{content:attr(data-label); position:absolute; top:-10px; left:14px; background:var(--surface);
+    padding:0 8px; font-family:var(--mono); font-size:10.5px; font-weight:600; letter-spacing:.05em; color:var(--muted)}
+  .pod{position:relative; border:1.5px solid var(--good-line); background:var(--good-tint); border-radius:12px; padding:24px 13px 13px}
+  .pod::before{content:attr(data-label); position:absolute; top:-10px; left:13px; background:var(--surface);
+    padding:0 8px; font-family:var(--mono); font-size:10.5px; font-weight:650; letter-spacing:.03em; color:var(--good-ink)}
+  .ctr{border:1.5px solid var(--good-line); background:var(--surface); border-radius:8px; padding:9px 12px;
+    font-family:var(--mono); font-size:12.5px; color:var(--ink); text-align:center}
+  .ctr .ci{color:var(--good-ink)}
+  .svc{border:1.5px solid var(--ready-line); background:var(--ready-tint); border-radius:10px; padding:10px 13px;
+    font-family:var(--mono); font-size:12.5px; color:var(--ready-ink); text-align:center; font-weight:600}
+  /* endpoint before/after row */
+  .ep-row{display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px; margin:2px 0}
+  .ep{font-family:var(--mono); font-size:13.5px; font-weight:650; padding:9px 14px; border-radius:10px; border:1.5px solid}
+  .ep.before{color:var(--good-ink); background:var(--good-tint); border-color:var(--good-line)}
+  .ep.after{color:var(--live-ink); background:var(--live-tint); border-color:var(--live-line)}
+  .ep-g::before{content:"\27F6"; font-size:20px; color:var(--muted)}
+
+  /* ============================ STARTUP BAR (the shield under the split) ============================ */
+  .startbar{margin-top:16px; display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 14px;
+    padding:14px 18px; border-radius:13px; border:1.5px solid var(--start-line);
+    background:var(--start-tint); border-left:4px solid var(--start)}
+  .startbar .sb-tag{font-family:var(--mono); font-weight:700; font-size:14px; color:var(--start-ink)}
+  .startbar .sb-txt{font-size:14px; color:var(--ink-2); line-height:1.5}
+  .startbar .sb-txt b{color:var(--start-ink)}
+
+  /* ============================ THREE CLOCKS ============================ */
+  .clocks{display:grid; gap:12px}
+  .clk-axis{display:flex; align-items:center; gap:12px; font-family:var(--mono); font-size:11.5px; color:var(--muted); padding-bottom:2px}
+  .clk-axis .cx-line{flex:1; height:0; border-top:2px dashed var(--hair-2)}
+  .clk{display:grid; grid-template-columns:100px 1fr; gap:14px; align-items:center;
+    padding:12px 14px; border-radius:12px; border:1.5px solid var(--hair-2); background:var(--surface-2)}
+  .clk.start{border-color:var(--start-line); background:var(--start-tint)}
+  .clk.live{border-color:var(--live-line); background:var(--live-tint)}
+  .clk.ready{border-color:var(--ready-line); background:var(--ready-tint)}
+  .clk-lab{font-family:var(--mono); font-weight:700; font-size:13px; text-align:right}
+  .clk.start .clk-lab{color:var(--start-ink)}
+  .clk.live .clk-lab{color:var(--live-ink)}
+  .clk.ready .clk-lab{color:var(--ready-ink)}
+  .clk-track{display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; font-family:var(--mono); font-size:12.5px; color:var(--ink-2)}
+  .clk .pulse{font-weight:700; padding:3px 11px; border-radius:999px; color:#fff}
+  .clk.start .pulse{background:var(--start)}
+  .clk .dots{letter-spacing:3px; color:var(--faint)}
+  .clk .kill{font-weight:700; padding:2px 9px; border-radius:7px; color:#fff; background:var(--live)}
+  .clk .paused{font-weight:700; padding:2px 9px; border-radius:7px; color:var(--muted); background:var(--sunken); border:1px dashed var(--hair-2)}
+  .clk .onoff{font-weight:700; color:var(--ready-ink); letter-spacing:.5px}
+  .clk-note{font-family:var(--sans); font-style:italic; font-size:12.5px; color:var(--muted)}
+
+  /* ---- handler chips ---- */
+  .hrow{display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:16px}
+  .hchip{font-family:var(--mono); font-size:12px; color:var(--muted); padding:6px 11px; border-radius:999px;
+    border:1px solid var(--hair-2); background:var(--surface-2)}
+  .hchip.on{color:var(--ready-ink); background:var(--ready-tint); border-color:var(--ready-line); font-weight:650}
+
+  /* ---- memory hook ---- */
+  .hook{display:flex; flex-wrap:wrap; gap:12px; margin-bottom:18px}
+  .hook span{flex:1 1 240px; font-family:var(--mono); font-weight:700; font-size:clamp(15px,2.4vw,20px);
+    padding:16px 18px; border-radius:13px; text-align:center; border:1.5px solid; letter-spacing:-.01em}
+  .hook .hook-a{color:var(--ready-ink); background:var(--ready-tint); border-color:var(--ready-line)}
+  .hook .hook-b{color:var(--live-ink); background:var(--live-tint); border-color:var(--live-line)}
+
+  /* ---- steps ---- */
+  .steps{display:grid; gap:11px}
+  .stp{display:grid; grid-template-columns:30px 1fr; gap:13px; align-items:start}
+  .stp .sn{font-family:var(--mono); font-weight:700; font-size:12px; width:30px; height:30px; border-radius:9px;
+    display:grid; place-items:center; background:var(--surface-2); border:1.5px solid var(--hair-2); color:var(--muted)}
+  .stp.warn .sn{border-color:var(--live); color:var(--live-ink); background:var(--live-tint)}
+  .stp.fix .sn{border-color:var(--good); color:var(--good-ink); background:var(--good-tint)}
+  .stp .body{padding-top:3px}
+  .stp .cmd{font-family:var(--mono); font-size:13px; color:var(--ink); background:var(--sunken); border:1px solid var(--hair);
+    border-radius:8px; padding:5px 9px; display:inline-block; margin-bottom:5px; max-width:100%; overflow-x:auto}
+  .stp .res{font-size:14px; color:var(--ink-2); line-height:1.5}
+  .stp .res .bad{color:var(--live-ink); font-weight:650; font-family:var(--mono)}
+  .stp .res .good{color:var(--good-ink); font-weight:650; font-family:var(--mono)}
+  .verdict{margin-top:6px; padding:13px 15px; border-radius:11px; background:var(--ink); color:var(--paper); font-size:14.5px; line-height:1.5}
+  .verdict b{color:var(--ready)}
+
+  /* ---- envelope reveal (shared primitive) ---- */
+  .reveal{display:flex; flex-wrap:wrap; align-items:center; gap:12px; justify-content:center}
+  .blob{font-family:var(--mono); font-size:clamp(14px,2.2vw,19px); font-weight:650; padding:16px 20px; border-radius:12px; text-align:center}
+  .blob.enc{background:var(--surface-2); border:1.5px solid var(--hair-2); color:var(--ink-2)}
+  .blob.plain{background:var(--live-tint); border:1.5px solid var(--live-line); color:var(--live-ink)}
+  .blob small{display:block; font-family:var(--sans); font-weight:400; font-size:12px; color:var(--muted); margin-top:6px}
+
+  /* ---- alert / note ---- */
+  .alert{margin-top:16px; padding:14px 16px; border-radius:12px; border-left:4px solid var(--live); background:var(--live-tint); color:var(--ink); font-size:14.5px; line-height:1.5}
+  .alert b{color:var(--live-ink)}
+  .subtle{margin-top:12px; font-size:13px; color:var(--muted); line-height:1.5}
+  .subtle code{font-family:var(--mono); color:var(--ink-2)}
+
+  /* ---- summary table ---- */
+  .tw{overflow-x:auto; border:1px solid var(--hair-2); border-radius:13px}
+  table.sum{border-collapse:collapse; width:100%; min-width:540px; font-size:14.5px}
+  table.sum th,table.sum td{text-align:left; padding:12px 15px; border-bottom:1px solid var(--hair); vertical-align:top}
+  table.sum thead th{font-family:var(--mono); font-size:11px; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); background:var(--surface-2)}
+  table.sum tbody tr:last-child td{border-bottom:0}
+  table.sum td:first-child{font-family:var(--mono); font-weight:650; color:var(--ready-ink); white-space:nowrap}
+  table.sum .how{color:var(--ink-2)}
+  .cold{margin-top:16px; padding:20px 22px; border-radius:14px; background:var(--ink); color:var(--paper); box-shadow:var(--shadow)}
+  .cold .cl{font-family:var(--mono); font-size:11px; letter-spacing:.13em; text-transform:uppercase; opacity:.55; margin-bottom:8px}
+  .cold .cq{font-size:clamp(15px,2.3vw,18px); line-height:1.55}
+  .cold .cq b{color:var(--ready)}
+
+  /* ============================ RESPONSIVE / MOTION / PRINT ============================ */
+  @media (max-width:640px){
+    .split,.trio{grid-template-columns:1fr}
+    .flow{flex-direction:column; align-items:stretch}
+    .arr{flex-direction:row; justify-content:center; padding:2px 0}
+    .arr .ag::before{content:"\2193"}
+    .ep-g::before{content:"\2193"}
+    .clk{grid-template-columns:1fr; gap:6px}
+    .clk-lab{text-align:left}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important; scroll-behavior:auto!important}}
+  @media print{
+    .bar{display:none} html{scroll-padding-top:0}
+    body{background:#fff; color:#000; font-size:11pt}
+    .dfig{break-inside:avoid; box-shadow:none; border:1px solid #bbb; page-break-inside:avoid}
+    .cold,.verdict{-webkit-print-color-adjust:exact; print-color-adjust:exact}
+  }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="bar-in">
+    <span class="brand">the Probes lab · <span class="l">Probes</span></span>
+    <nav class="idx" id="idx" aria-label="Jump to diagram">
+      <a href="#d1" title="8:00 AM — running is not ready"><span class="n">1</span></a>
+      <a href="#d2" title="1/1 Running is a lie"><span class="n">2</span></a>
+      <a href="#d3" title="The fix has a name — a probe"><span class="n">3</span></a>
+      <a href="#d4" title="Readiness vs Liveness — opposite actions"><span class="n">4</span></a>
+      <a href="#d5" title="Two axes — life vs traffic"><span class="n">5</span></a>
+      <a href="#d6" title="Three clocks — three schedules"><span class="n">6</span></a>
+      <a href="#d7" title="Demo A — kill readiness (gentle)"><span class="n">7</span></a>
+      <a href="#d8" title="Demo B — break liveness (violent)"><span class="n">8</span></a>
+      <a href="#d9" title="Startup — liveness can’t tell booting from broken"><span class="n">9</span></a>
+      <a href="#d10" title="Startup — the shield in front of liveness"><span class="n">10</span></a>
+      <a href="#d11" title="The foot-gun — never check a dependency"><span class="n">11</span></a>
+      <a href="#d12" title="On one screen"><span class="n">12</span></a>
+    </nav>
+    <button class="tbtn" id="tbtn" aria-label="Toggle theme"><span id="tico">◐</span> <span id="ttxt">Theme</span></button>
+  </div>
+</div>
+
+<div class="deck">
+
+  <!-- 1 · THE ANCHOR: THE RESTAURANT AT 8:00 AM -->
+  <figure class="dfig" id="d1">
+    <div class="dfig-head"><span class="dfig-num">1</span><h2>8:00 AM: the restaurant is <em>running</em>. It is not <em>ready</em>.</h2></div>
+    <div class="dbody">
+      <div class="split">
+        <div class="pane good">
+          <div class="pane-h"><span class="mk">✓</span> The checklist says GO</div>
+          <ul>
+            <li>Lights on ✅</li>
+            <li>Chef arrived ✅</li>
+            <li>Ovens warming up ✅</li>
+          </ul>
+          <div class="ana">every box a <b>process-level</b> fact: someone is here, something is on</div>
+          <span class="stamp">RUNNING</span>
+        </div>
+        <div class="pane bad">
+          <div class="pane-h"><span class="mk">✕</span> …so would you unlock the front door?</div>
+          <ul>
+            <li>the food isn’t cooked</li>
+            <li>the ingredients aren’t unpacked</li>
+            <li>the first customer through the door gets <b>nothing</b></li>
+          </ul>
+          <div class="ana">the question you actually care about — <b>can it serve?</b> — was never asked</div>
+          <span class="stamp">NOT READY</span>
+        </div>
+      </div>
+      <div class="verdict"><b>No.</b> Nobody unlocks the door at 8:00 AM. And yet that is <em>exactly</em> what your cluster has been doing for ten lectures — the moment a process exists, the front door opens.</div>
+      <div class="hook" style="margin:18px 0 0">
+        <span class="hook-a">Engine running = the process started.</span>
+        <span class="hook-b">Ready to drive = the app can serve.</span>
+      </div>
+      <p class="ana" style="margin-top:10px">A car with the engine on but <b>no wheels</b> is technically running. You still can’t drive it.</p>
+      <div class="trio" style="margin-top:18px">
+        <div class="reason"><div class="rt">✕ <span class="mono">sleep 30</span> before starting</div><div class="rd">a <b>blind guess</b>. A slow day takes 45s and you’re back to <span class="mono">500</span>s.</div></div>
+        <div class="reason"><div class="rt">✕ Hope nobody hits it</div><div class="rd">hope that no request lands in the first 30 seconds. <b>Not a strategy.</b></div></div>
+        <div class="reason"><div class="rt">✕ Shrug — “that’s normal”</div><div class="rd">that is <b>how outages get normalised</b> — the error budget quietly becomes the baseline.</div></div>
+      </div>
+      <div class="alert"><b>Every one of these dodges the same missing thing:</b> nobody ever <em>asks</em> the app whether it’s ready. The whole lecture is the fix for that one sentence.</div>
+      <p class="dfig-cap">Hold this restaurant for the next hour — it carries all three probes. The kitchen not being ready yet is <b>readiness</b> (figure 7). The chef fainting mid-service is <b>liveness</b> (figure 8). The kitchen still setting up when the manager starts checking whether anyone’s conscious is <b>startup</b> (figures 9–10).</p>
+    </div>
+  </figure>
+
+  <!-- 2 · RUNNING IS A LIE -->
+  <figure class="dfig" id="d2">
+    <div class="dfig-head"><span class="dfig-num">2</span><h2>“1/1 Running” is a lie — it answers a question you never asked</h2></div>
+    <div class="dbody">
+      <div class="flow">
+        <div class="stage">
+          <div class="stage-lab">t = 0.1s · the process execs</div>
+          <div class="obj"><div class="obj-h"><span class="kind">container</span> notes-api</div><div class="kv"><span class="k">process</span><span class="v">alive — PID up</span></div></div>
+          <div class="stage-sub">a live process — a kernel fact</div>
+        </div>
+        <div class="arr"><span class="al">kubelet sees a live process</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="stage">
+          <div class="stage-lab">the column you’ve trusted since an earlier lab</div>
+          <div class="obj good"><div class="obj-h"><span class="kind">STATUS</span> 1/1 Running</div><div class="kv"><span class="k">RESTARTS</span><span class="v">0</span></div></div>
+          <div class="stage-sub">looks fine…</div>
+        </div>
+        <div class="arr"><span class="al">Service adds this Pod IP</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="stage">
+          <div class="stage-lab">a real customer request lands</div>
+          <div class="obj live"><div class="obj-h"><span class="kind">response</span> 500</div><div class="kv"><span class="k">inside</span><span class="v">still loading 200MB cache</span></div></div>
+          <div class="stage-sub">for ~30s, every request fails</div>
+        </div>
+      </div>
+      <div class="alert"><b>The whole time, the STATUS column says <span class="mono">Running</span>.</b> <span class="mono">Running</span> means only “a process exists” — a kernel fact wearing an application fact’s clothes. Engine on ≠ ready to drive; lights on ≠ kitchen serving.</div>
+      <p class="dfig-cap">Ship a version that reads a 200&nbsp;MB cache for 30s on boot and this is the exact sequence: process execs → <b>1/1 Running</b> → the Service adds its IP → the first customer gets a <b>500</b>, for 30s, while the column still reads <b>Running</b>. Nobody ever asked the app whether it could actually serve.</p>
+    </div>
+  </figure>
+
+  <!-- 3 · THE FIX: A PROBE -->
+  <figure class="dfig" id="d3">
+    <div class="dfig-head"><span class="dfig-num">3</span><h2>The fix has a name — a probe: ask on a schedule, let the answer act</h2></div>
+    <div class="dbody">
+      <div class="flow">
+        <div class="stage">
+          <div class="stage-lab">the kubelet, on the node</div>
+          <div class="obj edge"><div class="obj-h"><span class="kind">kubelet</span> asks</div><div class="kv"><span class="k">question</span><span class="v">“ready? alive?”</span></div><div class="kv"><span class="k">every</span><span class="v">periodSeconds</span></div></div>
+          <div class="stage-sub">a host calling to the kitchen — not once, on a schedule</div>
+        </div>
+        <div class="arr"><span class="al">httpGet /ready · /healthz</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="stage">
+          <div class="stage-lab">your container answers</div>
+          <div class="obj"><div class="obj-h"><span class="kind">container</span> notes-api</div><div class="kv"><span class="k">2xx / 3xx</span><span class="v">yes</span></div><div class="kv"><span class="k">else / timeout</span><span class="v">no</span></div></div>
+          <div class="stage-sub">the app defines what “healthy” means</div>
+        </div>
+        <div class="arr"><span class="al">the answer drives an action</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="stage">
+          <div class="stage-lab">a specific action fires</div>
+          <div class="obj live"><div class="obj-h"><span class="kind">action</span> on “no”</div><div class="kv"><span class="k">which one</span><span class="v">= the whole lecture</span></div></div>
+          <div class="stage-sub">depends on which probe asked</div>
+        </div>
+      </div>
+      <p class="ana" style="margin-top:16px"><b>Think of a teacher taking attendance.</b> Every few seconds — <em>“Are you here?”</em> · <em>“Yes.”</em> (or <em>“No.”</em>) That repeated question, asked on a schedule, with an action attached to the answer, is a <b>probe</b>.</p>
+      <div class="hrow">
+        <span class="hchip on">httpGet · 2xx/3xx = pass</span>
+        <span class="hchip">tcpSocket · port opens</span>
+        <span class="hchip">exec · exit 0</span>
+        <span class="hchip">grpc · GA in 1.27</span>
+      </div>
+      <p class="dfig-cap">A <b>probe</b> is a periodic check the kubelet runs against your container, on a schedule you set, whose answer triggers a specific action. It can ask four ways — <span class="mono">httpGet</span>, <span class="mono">tcpSocket</span>, <span class="mono">exec</span>, <span class="mono">grpc</span>; notes-api speaks HTTP, so it uses <span class="mono">httpGet</span> throughout. A probe turns “a process is running” into “the app <b>says</b> it can serve.”</p>
+    </div>
+  </figure>
+
+  <!-- 4 · READINESS vs LIVENESS (+ STARTUP BAR) -->
+  <figure class="dfig" id="d4">
+    <div class="dfig-head"><span class="dfig-num">4</span><h2>Same YAML shape — opposite action when the answer is “no”</h2></div>
+    <div class="dbody">
+      <div class="split">
+        <div class="pane ready">
+          <div class="pane-h"><span class="mk">≈</span> Readiness — “can I serve right now?”</div>
+          <ul>
+            <li>fail → the Pod’s IP is <b>pulled out of the Service</b></li>
+            <li><b>RESTARTS 0</b> — the container is never touched</li>
+            <li>keeps its memory, open connections, PVC</li>
+            <li>reversible: recover → the IP rejoins in seconds</li>
+          </ul>
+          <span class="stamp">GENTLE · traffic only</span>
+        </div>
+        <div class="pane live">
+          <div class="pane-h"><span class="mk">✕</span> Liveness — “am I wedged / stuck?”</div>
+          <ul>
+            <li>fail enough → the container is <b>KILLED &amp; reborn</b> from the image</li>
+            <li><b>RESTARTS++</b> — in-memory state is lost</li>
+            <li>the Pod, its IP, its node, its PVC all survive</li>
+            <li>a restart is not a delete</li>
+          </ul>
+          <span class="stamp">VIOLENT · life only</span>
+        </div>
+      </div>
+      <div class="startbar">
+        <span class="sb-tag">Startup — “have I finished booting?”</span>
+        <span class="sb-txt">while it runs, <b>BOTH of the above are PAUSED</b>. First success → it switches off forever, and a tight liveness takes over. <em>(figures 9–10)</em></span>
+      </div>
+      <p class="dfig-cap">In YAML the three are near-identical — same fields, same shape. The <b>only</b> thing that separates them is what the cluster <b>does</b> when the answer is “no.” That difference is the entire topic.</p>
+    </div>
+  </figure>
+
+  <!-- 5 · TWO AXES -->
+  <figure class="dfig" id="d5">
+    <div class="dfig-head"><span class="dfig-num">5</span><h2>Not one line — two independent axes: life vs traffic</h2></div>
+    <div class="dbody">
+      <div class="split">
+        <div class="pane edge">
+          <div class="pane-h"><span class="mk">♥</span> The LIFE axis — born? kill?</div>
+          <ul>
+            <li><b>Startup:</b> have I finished booting yet?</li>
+            <li><b>Liveness:</b> should I be destroyed and reborn?</li>
+          </ul>
+          <div class="ana"><b>manages the container</b> — whether it exists, whether it should be killed</div>
+          <span class="stamp">startup + liveness</span>
+        </div>
+        <div class="pane ready">
+          <div class="pane-h"><span class="mk">≈</span> The TRAFFIC axis — requests here now?</div>
+          <ul>
+            <li><b>Readiness:</b> should requests come here right now?</li>
+          </ul>
+          <div class="ana"><b>manages the Service</b> — whether this Pod is a place traffic goes</div>
+          <span class="stamp">readiness</span>
+        </div>
+      </div>
+      <div class="alert" style="border-left-color:var(--ready); background:var(--ready-tint)"><b style="color:var(--ready-ink)">They’re independent.</b> A Pod can be fully alive, not wedged at all — and <b>correctly</b> receive no traffic. That’s the Pod whose database just blipped: alive (don’t restart it!) but momentarily unable to serve (don’t send users to it!). Without readiness you couldn’t even <em>express</em> that state — you’d be forced to kill a healthy Pod, or flood one that can’t serve.</div>
+      <p class="dfig-cap">Lining the three up as one sequence — “booted ✓, not wedged ✓… so what’s readiness <em>for</em>?” — is the trap. Readiness is the <b>only</b> tool that pulls traffic off a perfectly-alive Pod, temporarily and reversibly, without ever restarting it. Startup can’t (it’s already gone); liveness can’t (its only move is to kill).</p>
+    </div>
+  </figure>
+
+  <!-- 6 · THREE CLOCKS -->
+  <figure class="dfig" id="d6">
+    <div class="dfig-head"><span class="dfig-num">6</span><h2>Three probes, three completely different clocks</h2></div>
+    <div class="dbody">
+      <div class="clocks">
+        <div class="clk-axis"><span>boot</span><span class="cx-line"></span><span>running happily for hours / days</span></div>
+        <div class="clk start">
+          <span class="clk-lab">startup</span>
+          <span class="clk-track"><span class="pulse">✓ once</span><span class="clk-note">fires once at boot, then GONE forever — no opinion about minute 5</span></span>
+        </div>
+        <div class="clk live">
+          <span class="clk-lab">liveness</span>
+          <span class="clk-track"><span class="dots">·········</span><span class="kill">kill?</span><span class="dots">·········</span><span class="clk-note">runs forever · the nuclear button, rarely fires</span></span>
+        </div>
+        <div class="clk ready">
+          <span class="clk-lab">readiness</span>
+          <span class="clk-track"><span class="onoff">on·off·on·off·on·off</span><span class="clk-note">runs forever · the traffic dial, all day, reversible, zero cost</span></span>
+        </div>
+      </div>
+      <p class="dfig-cap"><b>Startup</b> fires once, at boot, then vanishes. <b>Liveness</b> runs forever but its only move is kill-and-restart — so you never want it firing for anything temporary. <b>Readiness</b> runs forever too, but it’s the gentle, reversible dial: on/off/on/off, every bit of state kept. Time-to-action is <span class="mono">failureThreshold × periodSeconds</span> — readiness <span class="mono">2 × 3s ≈ 6s</span>, liveness <span class="mono">3 × 10s ≈ 30s</span> (deliberately slower — a false restart is expensive), startup <span class="mono">24 × 5s = 120s</span>.</p>
+    </div>
+  </figure>
+
+  <!-- 7 · DEMO A: KILL READINESS -->
+  <figure class="dfig" id="d7">
+    <div class="dfig-head"><span class="dfig-num">7</span><h2>Kill readiness — traffic leaves, the container is never touched</h2></div>
+    <div class="dbody">
+      <p class="ana" style="margin:0 0 18px"><b>Back to the restaurant.</b> The chef calls out: <em>“Food’s not ready yet!”</em> — so the restaurant doesn’t close, nothing is broken, and the chef isn’t fired. Customers are simply told <b>“please wait.”</b> That is readiness: it controls <b>one thing only — traffic.</b></p>
+      <div class="topo">
+        <div class="svc">Service: notes-api · ClusterIP</div>
+        <div class="arr v"><span class="al">its EndpointSlice — the list of Ready Pod IPs it routes to</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="ep-row">
+          <div class="ep before">10.244.0.42:8080</div>
+          <div class="ep-g" aria-hidden="true"></div>
+          <div class="ep after">&lt;none&gt;</div>
+        </div>
+        <div class="arr v"><span class="al">readiness fails → endpoints controller pulls the IP</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="pod" data-label="Pod: notes-api"><div class="ctr">container <span class="ci">notes-api</span> · <b>0/1 Running</b> · RESTARTS <b>0</b> — never touched</div></div>
+      </div>
+      <div class="steps" style="margin-top:18px">
+        <div class="stp">
+          <div class="sn">1</div>
+          <div class="body"><span class="cmd">kubectl get endpoints notes-api</span><div class="res">before: <span class="good">10.244.0.42:8080</span> — the Service routes here right now.</div></div>
+        </div>
+        <div class="stp warn">
+          <div class="sn">2</div>
+          <div class="body"><span class="cmd">kubectl exec … -- rm -f /data/ready</span><div class="res">readiness reads <span class="mono">/data/ready</span>; delete it and <span class="mono">/ready</span> starts failing (2 fails × 3s ≈ 6s).</div></div>
+        </div>
+        <div class="stp">
+          <div class="sn">3</div>
+          <div class="body"><span class="cmd">kubectl get endpoints notes-api · kubectl get pod</span><div class="res">endpoints → <span class="bad">&lt;none&gt;</span> · pod <span class="bad">0/1</span> <span class="good">Running</span>, RESTARTS <span class="good">0</span>. The IP left the Service; the container kept its memory, connections, PVC.</div></div>
+        </div>
+        <div class="stp fix">
+          <div class="sn">4</div>
+          <div class="body"><span class="cmd">kubectl exec … -- touch /data/ready</span><div class="res">put the file back → the IP <span class="good">rejoins</span> in seconds. A transient problem pulled traffic cleanly, then reversed itself.</div></div>
+        </div>
+      </div>
+      <p class="dfig-cap">That <b>RESTARTS 0</b> is the entire personality of readiness. The “traffic list” is the Service’s <b>EndpointSlice</b>; when readiness fails the endpoints controller removes the Pod’s IP and kube-proxy stops routing there — the same Service machinery from an earlier lab, now fed an honest signal.</p>
+    </div>
+  </figure>
+
+  <!-- 8 · DEMO B: BREAK LIVENESS -->
+  <figure class="dfig" id="d8">
+    <div class="dfig-head"><span class="dfig-num">8</span><h2>Break liveness — the container is killed, reborn, and self-heals</h2></div>
+    <div class="dbody">
+      <p class="ana" style="margin:0 0 18px"><b>The restaurant again — but worse.</b> The chef has <b>fainted</b> 🥵. Nobody’s cooking, the kitchen is frozen, and <em>waiting won’t help</em> — you could wait an hour and nothing changes. The only fix is to <b>restart the kitchen</b>: get a fresh chef in. That is liveness.</p>
+      <div class="steps">
+        <div class="stp warn">
+          <div class="sn">1</div>
+          <div class="body"><span class="cmd">curl -s -X POST -H "Host: notes.localhost" -H "X-API-Key: sk-DEMO-12345" http://localhost:8080/admin/break</span><div class="res">(Secret-gated with the API key from the Config lab) deletes the <span class="mono">HEALTH_FILE</span>, so <span class="mono">/healthz</span> starts returning <span class="bad">500</span>.</div></div>
+        </div>
+        <div class="stp warn">
+          <div class="sn">2</div>
+          <div class="body"><span class="cmd">liveness: httpGet /healthz every 10s</span><div class="res">3 misses (~30s) → the kubelet <span class="bad">KILLS the container</span>.</div></div>
+        </div>
+        <div class="stp">
+          <div class="sn">?</div>
+          <div class="body"><div class="verdict">Same Pod — <b>same name, same IP, same node, same PVC</b>. Only the container inside is replaced. <b>A restart is not a delete.</b></div></div>
+        </div>
+        <div class="stp fix">
+          <div class="sn">3</div>
+          <div class="body"><span class="cmd">kubectl get pod -l app=notes-api</span><div class="res"><span class="mono">0/1 Running <span class="bad">1 (2s ago)</span></span> → <span class="mono">1/1 Running <span class="good">1</span></span>. RESTARTS ticked <span class="good">0 → 1</span>; the reborn container re-touched <span class="mono">HEALTH_FILE</span> on boot, so <span class="mono">/healthz</span> went green on its own — it <b>self-healed</b>.</div></div>
+        </div>
+      </div>
+      <div class="alert"><b>The reason is always written down.</b> <span class="mono">kubectl describe pod … | grep -A1 Liveness</span> → <span class="mono">Liveness probe failed: HTTP probe failed with statuscode: 500</span> — never a mystery.</div>
+      <p class="dfig-cap">Liveness restarts the <b>container</b>, not the Pod: the Pod object, its IP, node, and PVC mount all survive; only the container’s in-memory state is lost. Your notes survive this restart <b>because they’re on the PVC (the Storage lab)</b> — they’d be gone if they were a list in memory. It’s only for unrecoverable states — a deadlock, a wedged loop — something a restart can actually fix.</p>
+    </div>
+  </figure>
+
+  <!-- 9 · STARTUP, PART 1: THE DEATH SPIRAL -->
+  <figure class="dfig" id="d9">
+    <div class="dfig-head"><span class="dfig-num">9</span><h2>Startup: liveness can’t tell “still booting” from “broken”</h2></div>
+    <div class="dbody">
+      <div class="verdict" style="margin-top:0"><b style="color:var(--start)">Liveness cannot tell the difference between “still booting” and “broken.”</b> To liveness both look identical — <span class="mono">/healthz</span> isn’t answering. It never learns <em>why</em>.</div>
+      <div class="steps" style="margin-top:18px">
+        <div class="stp warn">
+          <div class="sn">1</div>
+          <div class="body"><span class="cmd">a new version boots in ~2 min — loading a model, warming a cache</span><div class="res">Readiness and liveness are configured. <b>No startup probe.</b> The container starts and liveness checks <span class="mono">/healthz</span> <b>immediately</b>.</div></div>
+        </div>
+        <div class="stp warn">
+          <div class="sn">2</div>
+          <div class="body"><span class="cmd">liveness: httpGet /healthz every 10s · failureThreshold 3</span><div class="res">Still booting → can’t answer → <span class="bad">miss</span>. Another. Third miss at <span class="mono">~30s</span>.</div></div>
+        </div>
+        <div class="stp warn">
+          <div class="sn">3</div>
+          <div class="body"><span class="cmd">the kubelet concludes: “wedged — restart it”</span><div class="res">The container is <span class="bad">KILLED</span> — 30 seconds into a 2-minute boot it never got to finish.</div></div>
+        </div>
+        <div class="stp warn">
+          <div class="sn">4</div>
+          <div class="body"><span class="cmd">fresh container → same 2-minute boot</span><div class="res">30s later → <span class="bad">killed again</span>. And again. Forever.</div></div>
+        </div>
+        <div class="stp warn">
+          <div class="sn">∞</div>
+          <div class="body"><span class="cmd">kubectl get pod -l app=notes-api</span><div class="res"><span class="mono">0/1 <span class="bad">CrashLoopBackOff</span></span> — RESTARTS climbing, on an app with nothing wrong with it.</div></div>
+        </div>
+      </div>
+      <div class="verdict"><b>Your perfectly healthy app gets executed for the crime of being slow to start</b> — and never gets the chance to finish starting.</div>
+      <div class="split" style="margin-top:16px">
+        <div class="pane ready">
+          <div class="pane-h"><span class="mk">≈</span> “Won’t readiness rescue it?”</div>
+          <ul>
+            <li>it can’t — readiness <b>never restarts anything</b></li>
+            <li>so readiness isn’t the one doing harm here — <b>liveness is</b></li>
+            <li>the entire problem is liveness swinging its kill-switch <em>during the boot window</em></li>
+          </ul>
+          <span class="stamp">WRONG SUSPECT</span>
+        </div>
+        <div class="pane bad">
+          <div class="pane-h"><span class="mk">✕</span> “Just set <span class="mono">initialDelaySeconds: 120</span>”</div>
+          <ul>
+            <li>that’s a <b>blind wait</b> — for those 120s the cluster checks <b>nothing</b></li>
+            <li>boots in 10s but deadlocks at second 11? It sits wedged, <b>undetected, for 109 more seconds</b></li>
+            <li>you trade a slow-<em>start</em> problem for a slow-<em>detection</em> problem</li>
+          </ul>
+          <span class="stamp">TRADES ONE BUG FOR ANOTHER</span>
+        </div>
+      </div>
+      <p class="dfig-cap">This is the case neither of the other two probes can handle. Readiness has no power to stop it, and liveness is the thing causing it — which is exactly why a <b>third</b> probe exists, and why it does only one job: hold liveness off until boot is provably finished.</p>
+    </div>
+  </figure>
+
+  <!-- 10 · STARTUP, PART 2: THE SHIELD -->
+  <figure class="dfig" id="d10">
+    <div class="dfig-head"><span class="dfig-num">10</span><h2>Startup: the shield that stands in front of liveness</h2></div>
+    <div class="dbody">
+      <div class="startbar" style="margin-top:0">
+        <span class="sb-tag">Startup says:</span>
+        <span class="sb-txt">“Freeze — your kill-switch comes nowhere near me while I’m booting. Poll me <b>fast</b> to learn the moment I’m actually up. The instant I pass, <b>switch yourself off</b> and hand over to a tight liveness.”</span>
+      </div>
+      <div class="clocks" style="margin-top:18px">
+        <div class="clk-axis"><span>the boot window — startup owns it</span><span class="cx-line"></span><span>startup passes ONCE → normal running</span></div>
+        <div class="clk start">
+          <span class="clk-lab">startup</span>
+          <span class="clk-track"><span class="pulse">poll · 5s · 5s · 5s</span><span class="pulse">✓ pass</span><span class="clk-note">polls aggressively, so a boot that fails <em>fast</em> is caught fast — then disables itself <b>forever</b></span></span>
+        </div>
+        <div class="clk live">
+          <span class="clk-lab">liveness</span>
+          <span class="clk-track"><span class="paused">PAUSED — kill-switch frozen</span><span class="dots">····</span><span class="kill">kill?</span><span class="clk-note">takes over only after startup passes — so a failure now genuinely means <b>wedged</b></span></span>
+        </div>
+        <div class="clk ready">
+          <span class="clk-lab">readiness</span>
+          <span class="clk-track"><span class="paused">PAUSED</span><span class="dots">····</span><span class="onoff">on·off·on·off</span><span class="clk-note">the Pod sits <span class="mono">0/1</span> through boot — no traffic reaches a half-booted app</span></span>
+        </div>
+      </div>
+      <div class="alert" style="border-left-color:var(--start); background:var(--start-tint)"><b style="color:var(--start-ink)">The budget is <span class="mono">failureThreshold × periodSeconds</span></b> — ours is <span class="mono">24 × 5s = 120s</span>. Set it comfortably above the real boot time: the cost of a too-generous startup budget is only that a genuinely dead boot takes longer to be noticed; the cost of a too-small one is the CrashLoop from figure 9.</div>
+      <div class="split" style="margin-top:16px">
+        <div class="pane start">
+          <div class="pane-h"><span class="mk">⛨</span> Add one when…</div>
+          <ul>
+            <li>boot time <b>approaches or exceeds</b> liveness’s failure window (<span class="mono">3 × 10s = 30s</span>)</li>
+            <li>slow model loads, big caches, JIT warm-up</li>
+          </ul>
+          <span class="stamp">THE SHIELD EARNS ITS PLACE</span>
+        </div>
+        <div class="pane good">
+          <div class="pane-h"><span class="mk">✓</span> Skip it when…</div>
+          <ul>
+            <li>the app boots in ~3s — liveness’s normal grace already covers it</li>
+            <li><b>you don’t always need one</b>; an unnecessary startup probe is just a field nobody reads</li>
+          </ul>
+          <span class="stamp">HONEST DEFAULT</span>
+        </div>
+      </div>
+      <p class="ana" style="margin-top:16px"><b>The exam version:</b> liveness is <em>“are you conscious?”</em> — without startup it runs from the instant the exam clock starts, so a student still walking in from the car park gets carried out for not answering. Startup is <em>“have you entered and sat down?”</em> — it holds the consciousness check until you’re actually in your seat.</p>
+      <p class="subtle"><b>▶ Honest demo status — for you, not the room.</b> <span class="mono">notes-api</span> boots in ~1s, so this startup probe is <em>real config that never has to do anything</em>. You can point at it in the YAML and catch the Pod flicking <span class="mono">0/1 → 1/1</span> at boot, but you cannot yet <em>show</em> the CrashLoop it prevents. The closer is a slow-boot hook on the same image — <span class="mono">command: ["sh","-c","sleep 60; python app/app.py"]</span> — run as a two-take contrast: <b>take 1</b> (startup removed) → <span class="mono">CrashLoopBackOff</span>; <b>take 2</b> (<span class="mono">24 × 5s</span>) → <span class="mono">RESTARTS 0</span>. Same app, startup the only difference. <em>Not built yet.</em></p>
+      <p class="dfig-cap">Startup is the only probe that <b>ends</b>. It fires during boot, pauses the other two, and the first time it passes it switches off for the life of the container — which is what lets liveness stay <b>tight</b> afterwards instead of permanently patient. <span class="mono">initialDelaySeconds</span> cannot do this: it delays crash detection too.</p>
+    </div>
+  </figure>
+
+  <!-- 11 · THE FOOT-GUN -->
+  <figure class="dfig" id="d11">
+    <div class="dfig-head"><span class="dfig-num">11</span><h2>The foot-gun: liveness must never check a dependency</h2></div>
+    <div class="dbody">
+      <div class="flow">
+        <div class="stage">
+          <div class="stage-lab">4 replicas · same image</div>
+          <div class="obj good"><div class="obj-h"><span class="kind">Pod</span> notes-api-1</div></div>
+          <div class="obj good" style="margin-top:7px"><div class="obj-h"><span class="kind">Pod</span> notes-api-2</div></div>
+          <div class="obj good" style="margin-top:7px"><div class="obj-h"><span class="kind">Pod</span> notes-api-3</div></div>
+          <div class="obj good" style="margin-top:7px"><div class="obj-h"><span class="kind">Pod</span> notes-api-4</div></div>
+        </div>
+        <div class="arr"><span class="al">all talk to</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="stage">
+          <div class="stage-lab">one shared dependency</div>
+          <div class="obj edge"><div class="obj-h"><span class="kind">Database</span> one</div><div class="kv"><span class="k">blips</span><span class="v">~30s failover</span></div></div>
+        </div>
+      </div>
+      <div class="split" style="margin-top:16px">
+        <div class="pane bad">
+          <div class="pane-h"><span class="mk">✕</span> Branch A — liveness checks the DB</div>
+          <ul>
+            <li>DB blips 30s → <b>all 4</b> replicas fail liveness at once</li>
+            <li>the cluster kills <b>all 4</b> at once</li>
+            <li>all 4 restart into the same still-sick DB — a restarting fleet is <em>harder</em> on it, not easier</li>
+          </ul>
+          <span class="stamp">30s blip → multi-minute OUTAGE</span>
+        </div>
+        <div class="pane good">
+          <div class="pane-h"><span class="mk">✓</span> Branch B — liveness checks only itself</div>
+          <ul>
+            <li>DB blips 30s → pods <b>stay up</b> (local liveness still passes)</li>
+            <li>readiness pulls traffic off until the DB returns</li>
+            <li>DB back → traffic resumes, nothing was killed</li>
+          </ul>
+          <span class="stamp">a blip stays a blip</span>
+        </div>
+      </div>
+      <div class="alert"><b>Liveness checks only itself</b> — cheap, local, no dependencies: “can this one process answer a trivial request?” <b>Dependency checks belong in readiness</b>, which merely pulls traffic and puts it back. That’s why notes-api points liveness at <span class="mono">/healthz</span> (a local file) and readiness at <span class="mono">/ready</span> — two endpoints, two jobs. A local restart cannot fix a remote dependency.</div>
+      <p class="dfig-cap">This is the one that separates people who’ve <em>run</em> production from people who’ve <em>read</em> about it. Point <em>both</em> probes at one heavy endpoint that checks the DB and every hiccup <b>both</b> pulls traffic <b>and</b> restarts — the worst of both.</p>
+    </div>
+  </figure>
+
+  <!-- 12 · ONE SCREEN -->
+  <figure class="dfig" id="d12">
+    <div class="dfig-head"><span class="dfig-num">★</span><h2>The whole thing on one screen</h2></div>
+    <div class="dbody">
+      <div class="hook">
+        <span class="hook-a">Readiness gates traffic.</span>
+        <span class="hook-b">Liveness gates life.</span>
+      </div>
+      <div class="tw">
+        <table class="sum">
+          <thead><tr><th>Probe</th><th>The question it asks</th><th>If it fails</th></tr></thead>
+          <tbody>
+            <tr><td style="color:var(--start-ink)">Startup</td><td>“Have I finished booting?”</td><td class="how">waits — pauses the others; if boot never finishes → restart</td></tr>
+            <tr><td style="color:var(--ready-ink)">Readiness</td><td>“Can I serve users right now?”</td><td class="how">pulled from traffic — <b>no restart</b>, keeps all state</td></tr>
+            <tr><td style="color:var(--live-ink)">Liveness</td><td>“Am I stuck / unrecoverable?”</td><td class="how"><b>container restarted</b>, <span class="mono">RESTARTS</span> ticks</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="cold">
+        <div class="cl">The one sentence to say cold</div>
+        <div class="cq">“Startup protects a slow boot, <b>readiness</b> controls whether traffic reaches the Pod, and <b style="color:var(--live)">liveness</b> restarts a container that’s genuinely stuck — same YAML shape, completely different action on failure.”</div>
+      </div>
+    </div>
+  </figure>
+
+</div>
+
+<script>
+  /* theme toggle */
+  (function(){
+    var root=document.documentElement, b=document.getElementById('tbtn'),
+        i=document.getElementById('tico'), x=document.getElementById('ttxt');
+    function cur(){var s=root.getAttribute('data-theme'); return s?s:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}
+    function paint(){var d=cur()==='dark'; i.textContent=d?'☾':'☀'; x.textContent=d?'Dark':'Light';}
+    b.addEventListener('click',function(){var n=cur()==='dark'?'light':'dark'; root.setAttribute('data-theme',n); try{localStorage.setItem('l11-theme',n);}catch(e){} paint();});
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change',paint); paint();
+  })();
+
+  /* index highlight + arrow-key nav between figures */
+  (function(){
+    var figs=[].slice.call(document.querySelectorAll('.dfig'));
+    var links={}; document.querySelectorAll('.idx a').forEach(function(a){links[a.getAttribute('href').slice(1)]=a;});
+    var nav=document.getElementById('idx');
+    if('IntersectionObserver' in window){
+      var vis=new Set();
+      var io=new IntersectionObserver(function(es){
+        es.forEach(function(e){ if(e.isIntersecting) vis.add(e.target.id); else vis.delete(e.target.id); });
+        for(var k=0;k<figs.length;k++){ var id=figs[k].id;
+          if(vis.has(id)){
+            Object.keys(links).forEach(function(x){links[x].classList.toggle('on',x===id);});
+            var a=links[id];   /* keep the active chip in view — scroll ONLY the nav sideways, never the page */
+            if(nav&&a){ nav.scrollTo({left:a.offsetLeft-nav.clientWidth/2+a.offsetWidth/2, behavior:'smooth'}); }
+            break; } }
+      },{rootMargin:'-15% 0px -70% 0px'});
+      figs.forEach(function(f){io.observe(f);});
+    }
+    function curIndex(){ var y=window.scrollY+90, best=0; for(var k=0;k<figs.length;k++){ if(figs[k].offsetTop<=y) best=k; } return best; }
+    document.addEventListener('keydown',function(e){
+      if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if(e.key==='ArrowRight'||e.key==='ArrowDown'){ e.preventDefault(); var n=Math.min(figs.length-1,curIndex()+1); window.scrollTo({top:figs[n].offsetTop-60, behavior:'smooth'});}
+      else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){ e.preventDefault(); var p=Math.max(0,curIndex()-1); window.scrollTo({top:figs[p].offsetTop-60, behavior:'smooth'});}
+    });
+  })();
+</script>
+</body>
+</html>

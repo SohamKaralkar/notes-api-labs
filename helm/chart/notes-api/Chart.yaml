@@ -1,0 +1,13 @@
+apiVersion: v2
+name: notes-api
+description: >-
+  The notes-api app, packaged. The same ConfigMap, Secret, PVC, Deployment,
+  Service, and Ingress you applied by hand for seven lectures — now one
+  versioned chart with a single values.yaml of knobs.
+type: application
+
+# TWO different version numbers — students always conflate them:
+#   version    = the CHART's version (bump when you change the templates)
+#   appVersion = the notes-api IMAGE this chart deploys by default (values.image.tag)
+version: 0.1.0
+appVersion: "0.6.0"

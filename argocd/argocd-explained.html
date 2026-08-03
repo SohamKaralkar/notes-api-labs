@@ -1,0 +1,959 @@
+<!doctype html>
+<!--
+  gitops-demo · WHAT ARGO CD ACTUALLY DOES — a projected, instructor-led deck.
+  The projected form of teaching/an earlier lab/CONCEPTS-v2.md, delivered along the spine of teaching/an earlier lab/FLOW.md.
+  For students who know Deployments, Services, Ingress, probes, the HPA, kubectl apply, Docker images
+  and GitHub Actions — and have NEVER seen Argo CD or GitOps.
+
+  BUILT FOR A PROJECTOR, NOT FOR READING ALONE:
+    · large type (body ~21px, code ~19px, titles ~34px) and heavy weights — readable from the back
+    · short labelled points, not paragraphs — the INSTRUCTOR narrates, the screen supports
+    · LIGHT THEME IS THE DEFAULT ON LOAD (no system-preference sniffing, no prefers-color-scheme block):
+      projectors wash out dark backgrounds in a lit room. Dark still works via the toggle, persisted.
+    · one idea per figure; ← / → (↑ / ↓) steps between figures and lands each one under the header
+    · numbered chips in the sticky header so the instructor can jump
+
+  Self-contained, offline: no CDN, no external fonts/scripts/images. Emoji + data-URI favicon only.
+  Theme key: localStorage('l17-argocd-theme').
+
+  ACCENT MAPPING (the token names are inherited verbatim from ci-explained.html; the MEANING is remapped
+  for this lecture, and every figure obeys it):
+            Git · the desired state · the Application  = BLUE   (--app)
+            the cluster · the actual state             = TEAL   (--cfg)
+            Synced & Healthy                           = GREEN  (--ok)
+            drift, the trap, the break, the boundary   = CORAL  (--danger)
+            tokens & secrets (the kubeconfig you must NOT hand out) = AMBER/GOLD (--ci)
+
+  Accessibility: .dfig-num uses color:var(--paper) on background:var(--ink) — NOT #fff — because --ink
+  inverts to near-white in dark mode. Every solid accent fill that carries text or a glyph uses
+  var(--X-ink) as its background with var(--on-accent) as its text, so both themes clear 4.5:1.
+
+  LAYOUT RULES OBEYED (real bugs already fixed in the sibling decks — do not reintroduce):
+    · no bare `1fr` grid track anywhere — always minmax(0,1fr), so one long unbreakable token
+      (a ghcr.io ref, a repoURL) cannot burst a grid and clip the page
+    · every label/value row (.kv) is flex-wrap:wrap with the value flex:1 1 auto; min-width:0,
+      so a too-long value drops to its own full-width line instead of being crushed
+    · long ghcr.io/... refs shown as prose values carry <wbr> after each /
+    · every wide code block sits in its own overflow-x:auto container; the PAGE never scrolls sideways
+
+  CODE FIDELITY: every block presented AS A FILE is byte-identical to its source —
+    · notes-gitops/argocd/application.yaml            (figures 5, 6, 8; real line numbers shown)
+    · notes-gitops/apps/notes-api/deployment.yaml     (figures 1, 9; real line numbers shown)
+    · commands are copied character-for-character from teaching/an earlier lab/CONCEPTS-v2.md / FLOW.md
+  Anything CONSTRUCTED for the screen — the reconcile-loop drawing, the kubectl output table, the
+  Synced/Healthy matrix, the CI→Git→Argo CD loop — carries class="demo" (DASHED border) plus a header
+  tag that says so. No real credential value appears anywhere.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>an earlier lab · What Argo CD actually does</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Ctext%20y='.9em'%20font-size='88'%3E%F0%9F%94%84%3C/text%3E%3C/svg%3E">
+<!-- LIGHT unless the presenter has explicitly chosen dark before. System preference is deliberately ignored. -->
+<script>try{var t=localStorage.getItem('l17-argocd-theme');document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');}catch(e){document.documentElement.setAttribute('data-theme','light');}</script>
+<style>
+  /* ============================ TOKENS ============================
+     LIGHT is the base and is tuned for projection: near-black ink on white,
+     saturated accents, visible hairlines. DARK is an opt-in override only.
+     Values are inherited verbatim from ci-explained.html; only the meaning is remapped. */
+  :root{
+    --paper:#ffffff; --surface:#ffffff; --surface-2:#f2f6f9; --sunken:#e8eef4;
+    --ink:#0a0f16; --ink-2:#1e2934; --muted:#4a5866; --faint:#6b7885;
+    --hair:#c3ced9; --hair-2:#9dabba;
+
+    --app:#1f5fd0;    --app-tint:#e4ecfd; --app-line:#a8c2f2; --app-ink:#12459e;  /* GIT · the DESIRED state — blue */
+    --cfg:#0a8f8f;    --cfg-tint:#dff2f2; --cfg-line:#93d8d6; --cfg-ink:#046a68;  /* the CLUSTER · the ACTUAL state — teal */
+    --ci:#a06a00;     --ci-tint:#fdf0d6;  --ci-line:#eccd8f;  --ci-ink:#7a4f00;   /* tokens, kubeconfigs, secrets — amber/gold */
+    --ok:#1c8f56;     --ok-tint:#dcf1e5;  --ok-line:#a5dcbf;  --ok-ink:#136b40;   /* Synced & Healthy — green */
+    --danger:#d32029; --danger-tint:#fde5e6; --danger-line:#f4b8ba; --danger-ink:#a8121b; /* drift, traps, the break — coral */
+    --on-accent:#ffffff;  /* text/glyphs sitting ON a solid accent fill — flips dark when the accents brighten */
+    --on-ink:#8fb4ff; --on-ink-bad:#ff9a9d; --on-ink-warm:#ffc94d; --on-ink-good:#5fd79b; /* accent text on inverted --ink panels */
+
+    --barh:74px;
+    --shadow: 0 1px 2px rgba(10,20,32,.06), 0 10px 26px -14px rgba(10,20,32,.24);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  :root[data-theme="dark"]{
+    --paper:#0d141d; --surface:#141d28; --surface-2:#18222f; --sunken:#0f1721;
+    --ink:#e6edf4; --ink-2:#b7c3cf; --muted:#8494a2; --faint:#657483;
+    --hair:#253243; --hair-2:#3a4c63;
+    --app:#7aa6ff;    --app-tint:#131f38; --app-line:#294067; --app-ink:#a6c4ff;
+    --cfg:#34d3cb;    --cfg-tint:#0e2a2a; --cfg-line:#1d4a49; --cfg-ink:#61e0d8;
+    --ci:#f0b429;     --ci-tint:#2a1f08;  --ci-line:#544019;  --ci-ink:#f6c95a;
+    --ok:#48c98a;     --ok-tint:#0e2418;  --ok-line:#1d4a32;  --ok-ink:#71dba5;
+    --danger:#ff6b6f; --danger-tint:#301416; --danger-line:#5a2528; --danger-ink:#ff9497;
+    --on-accent:#0b1219;
+    --on-ink:#2f5fc4; --on-ink-bad:#b32b31; --on-ink-warm:#8a5d00; --on-ink-good:#1e7b4c;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 30px -16px rgba(0,0,0,.6);
+  }
+
+  /* ============================ BASE ============================ */
+  *{box-sizing:border-box}
+  /* overflow-x:clip (NOT hidden) — clip never creates a scroll container, so the sticky bar
+     keeps working while the page body can still never scroll sideways. */
+  html{scroll-behavior:smooth; scroll-padding-top:var(--barh); -webkit-text-size-adjust:100%; overflow-x:clip}
+  body{margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans);
+    font-size:21px; font-weight:450; line-height:1.45; overflow-wrap:break-word;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility}
+  :focus-visible{outline:3px solid var(--app); outline-offset:3px; border-radius:4px}
+  ::selection{background:var(--app); color:var(--paper)}
+  .mono{font-family:var(--mono); font-weight:600}
+
+  /* ============================ TOP BAR ============================ */
+  .bar{position:sticky; top:0; z-index:40; background:color-mix(in srgb,var(--paper) 92%, transparent);
+    backdrop-filter:blur(9px); border-bottom:2px solid var(--hair)}
+  .bar-in{max-width:1280px; margin:0 auto; padding:11px clamp(14px,3vw,26px); display:flex; align-items:center; gap:18px}
+  .brand{font-family:var(--mono); font-weight:750; font-size:17px; white-space:nowrap; letter-spacing:-.01em}
+  .brand .l{color:var(--app-ink)}
+  .idx{display:flex; gap:7px; overflow-x:auto; scrollbar-width:none; flex:1; padding:2px 0}
+  .idx::-webkit-scrollbar{display:none}
+  .idx a{flex:0 0 auto; font-family:var(--mono); font-size:17px; font-weight:700; color:var(--muted); text-decoration:none;
+    width:38px; height:38px; display:grid; place-items:center; border-radius:11px; border:2px solid var(--hair); white-space:nowrap}
+  .idx a:hover{background:var(--surface-2); color:var(--ink); border-color:var(--hair-2)}
+  .idx a.on{background:var(--app-ink); color:var(--on-accent); border-color:var(--app-ink)}
+  .tbtn{flex:0 0 auto; font-family:var(--mono); font-weight:700; font-size:15px; cursor:pointer; color:var(--ink-2);
+    background:var(--surface); border:2px solid var(--hair-2); border-radius:999px; padding:7px 14px}
+  .tbtn:hover{border-color:var(--muted); color:var(--ink)}
+
+  /* ============================ FIGURE ============================ */
+  .deck{max-width:1280px; margin:0 auto; padding:26px clamp(16px,3vw,36px) 70px}
+  .dfig{scroll-margin-top:var(--barh); margin:30px 0; padding:clamp(22px,2.6vw,34px); border-radius:20px;
+    background:var(--surface); border:2px solid var(--hair); box-shadow:var(--shadow)}
+  .dfig-head{display:flex; align-items:center; gap:15px; flex-wrap:wrap; margin-bottom:6px}
+  /* --paper (not #fff) so the number stays legible when --ink inverts in dark mode */
+  .dfig-num{font-family:var(--mono); font-weight:800; font-size:19px; color:var(--paper); background:var(--ink);
+    width:38px; height:38px; border-radius:11px; display:grid; place-items:center; flex:0 0 auto}
+  .dfig h2{font-family:var(--mono); font-weight:750; font-size:clamp(23px,2.9vw,34px);
+    letter-spacing:-.02em; line-height:1.15; margin:0; text-wrap:balance}
+  .dbody{margin-top:22px}
+  .pill{font-family:var(--mono); font-weight:800; font-size:13px; letter-spacing:.06em; text-transform:uppercase;
+    padding:6px 12px; border-radius:999px; border:2px solid var(--hair-2); color:var(--muted);
+    background:var(--surface-2); white-space:nowrap}
+  .pill.tok{color:var(--ci-ink); border-color:var(--ci); background:var(--ci-tint)}
+  .pill.warn{color:var(--danger-ink); border-color:var(--danger); background:var(--danger-tint)}
+  .pill.cfg{color:var(--cfg-ink); border-color:var(--cfg); background:var(--cfg-tint)}
+  .pill.ok{color:var(--ok-ink); border-color:var(--ok); background:var(--ok-tint)}
+  .pill.app{color:var(--app-ink); border-color:var(--app); background:var(--app-tint)}
+
+  /* ---- doc card (a file, shown as a file) ---- */
+  .doc{border:2px solid var(--hair-2); border-radius:14px; background:var(--surface); overflow:hidden; min-width:0; display:flex; flex-direction:column}
+  .doc.app{border-color:var(--app)} .doc.cfg{border-color:var(--cfg)}
+  .doc.ci{border-color:var(--ci)}   .doc.ok{border-color:var(--ok)}
+  .doc.bad{border-color:var(--danger)}
+  .doc-h{font-family:var(--mono); font-weight:750; font-size:15px; padding:10px 15px; border-bottom:2px solid var(--hair);
+    background:var(--surface-2); color:var(--ink-2); display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap}
+  .doc.app .doc-h{color:var(--app-ink); background:var(--app-tint); border-bottom-color:var(--app-line)}
+  .doc.cfg .doc-h{color:var(--cfg-ink); background:var(--cfg-tint); border-bottom-color:var(--cfg-line)}
+  .doc.ci  .doc-h{color:var(--ci-ink);  background:var(--ci-tint);  border-bottom-color:var(--ci-line)}
+  .doc.ok  .doc-h{color:var(--ok-ink);  background:var(--ok-tint);  border-bottom-color:var(--ok-line)}
+  .doc.bad .doc-h{color:var(--danger-ink); background:var(--danger-tint); border-bottom-color:var(--danger-line)}
+  .doc-h .tag{font-weight:800; font-size:13px; letter-spacing:.05em}
+  .doc pre{margin:0; padding:14px 16px; font-family:var(--mono); font-weight:550; font-size:clamp(15px,1.42vw,19px);
+    line-height:1.7; color:var(--ink); overflow-x:auto; white-space:pre; tab-size:2}
+  .doc pre.big{font-size:clamp(16px,1.62vw,21px)}
+  .doc pre.sm{font-size:clamp(13.5px,1.22vw,16.5px)}
+  .doc pre .c{color:var(--muted); font-weight:500}
+  .doc pre .k{color:var(--muted); font-weight:700}
+  .av{color:var(--app-ink); background:var(--app-tint); border:1.5px solid var(--app-line); border-radius:6px; padding:0 5px; font-weight:750}
+  .cv{color:var(--cfg-ink); background:var(--cfg-tint); border:1.5px solid var(--cfg-line); border-radius:6px; padding:0 5px; font-weight:750}
+  .iv{color:var(--ci-ink);  background:var(--ci-tint);  border:1.5px solid var(--ci-line);  border-radius:6px; padding:0 5px; font-weight:750}
+  .ov{color:var(--ok-ink);  background:var(--ok-tint);  border:1.5px solid var(--ok-line);  border-radius:6px; padding:0 5px; font-weight:750}
+  .bv{color:var(--danger-ink); background:var(--danger-tint); border:1.5px solid var(--danger-line); border-radius:6px; padding:0 5px; font-weight:750}
+  /* real line numbers from the real file — decorative, never selected with the code */
+  .doc pre .ln{display:inline-block; width:2.3em; margin-right:12px; text-align:right; color:var(--muted);
+    font-size:.78em; font-weight:700; user-select:none; -webkit-user-select:none}
+  /* a card CONSTRUCTED for teaching, not quoted from the repo — always tagged in the header too */
+  .doc.demo{border-style:dashed}
+  .term.demo{border-style:dashed}
+
+  /* ---- line-by-line explainer ---- */
+  .lines{display:grid; gap:9px; margin-top:14px}
+  .lrow{display:grid; grid-template-columns:minmax(0,300px) minmax(0,1fr); gap:16px; align-items:center;
+    padding:11px 14px; border:2px solid var(--hair); border-radius:12px; background:var(--surface-2); min-width:0}
+  .lrow .lc{font-family:var(--mono); font-weight:700; font-size:17px; color:var(--ink); background:var(--surface);
+    border:2px solid var(--hair-2); border-radius:9px; padding:6px 10px; display:block;
+    max-width:100%; overflow-x:auto; white-space:nowrap}
+  .lrow .ld{font-size:18px; color:var(--ink-2); line-height:1.4; min-width:0}
+  .lrow .ld b{color:var(--ink); font-weight:750}
+  .lrow.key{border-color:var(--ci); background:var(--ci-tint)}
+  .lrow.key .lc{border-color:var(--ci); color:var(--ci-ink)}
+  .lrow.key .ld b{color:var(--ci-ink)}
+  .lrow.bad{border-color:var(--danger); background:var(--danger-tint)}
+  .lrow.bad .lc{border-color:var(--danger); color:var(--danger-ink)}
+  .lrow.bad .ld b{color:var(--danger-ink)}
+  .lrow.good{border-color:var(--ok); background:var(--ok-tint)}
+  .lrow.good .lc{border-color:var(--ok); color:var(--ok-ink)}
+  .lrow.good .ld b{color:var(--ok-ink)}
+  .lrow.cfgr{border-color:var(--cfg); background:var(--cfg-tint)}
+  .lrow.cfgr .lc{border-color:var(--cfg); color:var(--cfg-ink)}
+  .lrow.cfgr .ld b{color:var(--cfg-ink)}
+  .lrow.appr{border-color:var(--app); background:var(--app-tint)}
+  .lrow.appr .lc{border-color:var(--app); color:var(--app-ink)}
+  .lrow.appr .ld b{color:var(--app-ink)}
+
+  /* ---- label / value row: WRAPS. A too-long value takes its own full-width line
+         instead of being crushed and broken mid-word. ---- */
+  .kv{display:flex; flex-wrap:wrap; align-items:baseline; gap:7px 14px; min-width:0;
+    padding:11px 15px; border:2px solid var(--hair); border-radius:12px; background:var(--surface-2)}
+  .kv + .kv{margin-top:9px}
+  .kv .kvk{flex:0 0 auto; font-family:var(--mono); font-weight:800; font-size:17.5px; color:var(--ink)}
+  .kv .kvv{flex:1 1 auto; min-width:0; font-family:var(--mono); font-weight:650; font-size:17px;
+    color:var(--ink-2); overflow-wrap:anywhere}
+  .kv .kvn{flex:0 0 auto; font-size:16.5px; color:var(--muted); font-weight:600}
+  .kv.appr{border-color:var(--app); background:var(--app-tint)} .kv.appr .kvk{color:var(--app-ink)}
+  .kv.cfgr{border-color:var(--cfg); background:var(--cfg-tint)} .kv.cfgr .kvk{color:var(--cfg-ink)}
+  .kv.tok{border-color:var(--ci); background:var(--ci-tint)}    .kv.tok .kvk{color:var(--ci-ink)}
+  .kv.good{border-color:var(--ok); background:var(--ok-tint)}   .kv.good .kvk{color:var(--ok-ink)}
+  .kv.bad{border-color:var(--danger); background:var(--danger-tint)} .kv.bad .kvk{color:var(--danger-ink)}
+
+  /* ---- split / trio / panes ---- */
+  .split{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; align-items:stretch}
+  .trio{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px}
+  .pane{border:2px solid var(--hair-2); border-radius:16px; padding:18px 20px; background:var(--surface-2);
+    display:flex; flex-direction:column; gap:12px; min-width:0}
+  .pane.ok{border-color:var(--ok); background:var(--ok-tint)}
+  .pane.bad{border-color:var(--danger); background:var(--danger-tint)}
+  .pane.app{border-color:var(--app); background:var(--app-tint)}
+  .pane.cfg{border-color:var(--cfg); background:var(--cfg-tint)}
+  .pane.ci{border-color:var(--ci); background:var(--ci-tint)}
+  .pane-h{display:flex; align-items:center; gap:11px; font-family:var(--mono); font-weight:750; font-size:20px;
+    color:var(--ink); min-width:0; overflow-wrap:anywhere; line-height:1.2}
+  .pane.ok .pane-h{color:var(--ok-ink)} .pane.bad .pane-h{color:var(--danger-ink)}
+  .pane.app .pane-h{color:var(--app-ink)} .pane.cfg .pane-h{color:var(--cfg-ink)} .pane.ci .pane-h{color:var(--ci-ink)}
+  /* solid chips use the -ink token as the FILL so --on-accent clears 4.5:1 in both themes */
+  .pane-h .mk{width:30px; height:30px; border-radius:9px; display:grid; place-items:center; font-size:16px;
+    color:var(--on-accent); background:var(--ink); flex:0 0 auto}
+  .pane.ok .mk{background:var(--ok-ink)} .pane.bad .mk{background:var(--danger-ink)}
+  .pane.app .mk{background:var(--app-ink)} .pane.cfg .mk{background:var(--cfg-ink)} .pane.ci .mk{background:var(--ci-ink)}
+  .pane ul{margin:0; padding:0; list-style:none; display:grid; gap:10px}
+  .pane li{font-size:18px; color:var(--ink-2); padding-left:20px; position:relative; line-height:1.38}
+  .pane li b{color:var(--ink); font-weight:750}
+  .pane li::before{content:""; position:absolute; left:2px; top:9px; width:8px; height:8px; border-radius:2px; background:currentColor; opacity:.55}
+  .pane .stamp{margin-top:auto; align-self:flex-start; font-family:var(--mono); font-weight:800; font-size:15px;
+    padding:.45em .8em; border-radius:10px; border:2px solid; max-width:100%; overflow-x:auto}
+  .pane.ok .stamp{color:var(--ok-ink); border-color:var(--ok)}
+  .pane.bad .stamp{color:var(--danger-ink); border-color:var(--danger)}
+  .pane.app .stamp{color:var(--app-ink); border-color:var(--app)}
+  .pane.cfg .stamp{color:var(--cfg-ink); border-color:var(--cfg)}
+  .pane.ci .stamp{color:var(--ci-ink); border-color:var(--ci)}
+
+  /* ---- reason cards ---- */
+  .reason{border:2px solid var(--hair-2); background:var(--surface); border-radius:14px; padding:16px 18px; min-width:0}
+  .reason .rt{font-family:var(--mono); font-weight:800; font-size:17px; color:var(--ink); margin-bottom:7px; overflow-wrap:anywhere}
+  .reason .rd{font-size:17.5px; color:var(--ink-2); line-height:1.4}
+  .reason .rd b{color:var(--ink); font-weight:750}
+  .reason.bad{border-color:var(--danger)} .reason.bad .rt{color:var(--danger-ink)}
+  .reason.ok{border-color:var(--ok)}      .reason.ok .rt{color:var(--ok-ink)}
+  .reason.ci{border-color:var(--ci)}      .reason.ci .rt{color:var(--ci-ink)}
+  .reason.cfg{border-color:var(--cfg)}    .reason.cfg .rt{color:var(--cfg-ink)}
+  .reason.app{border-color:var(--app)}    .reason.app .rt{color:var(--app-ink)}
+
+  /* ---- flow blobs + arrows ---- */
+  .reveal{display:flex; flex-wrap:wrap; align-items:stretch; gap:14px; justify-content:center}
+  .blob{font-family:var(--mono); font-size:clamp(17px,1.9vw,23px); font-weight:800; padding:16px 22px; border-radius:14px;
+    text-align:center; max-width:100%; min-width:0; display:flex; flex-direction:column; justify-content:center; border:2.5px solid}
+  .blob.app{background:var(--app-tint); border-color:var(--app); color:var(--app-ink)}
+  .blob.cfg{background:var(--cfg-tint); border-color:var(--cfg); color:var(--cfg-ink)}
+  .blob.ci{background:var(--ci-tint); border-color:var(--ci); color:var(--ci-ink)}
+  .blob.ok{background:var(--ok-tint); border-color:var(--ok); color:var(--ok-ink)}
+  .blob.bad{background:var(--danger-tint); border-color:var(--danger); color:var(--danger-ink)}
+  .blob.ink{background:var(--ink); border-color:var(--ink); color:var(--paper)}
+  .blob.ink .bs{color:var(--paper); opacity:.82}
+  /* .bs sits on an accent TINT — --ink-2, not --muted, to clear 4.5:1 in both themes */
+  .blob .bs{display:block; font-family:var(--sans); font-weight:500; font-size:15.5px; color:var(--ink-2); margin-top:8px; line-height:1.35}
+  .arr{flex:0 0 auto; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; padding:0 2px}
+  .arr .al{font-family:var(--mono); font-weight:700; font-size:14px; color:var(--ink-2); white-space:nowrap;
+    background:var(--sunken); padding:3px 9px; border-radius:7px}
+  .arr .ag::before{content:"\27F6"; font-size:30px; line-height:1; color:var(--app)}
+  .arr.cfg .ag::before{color:var(--cfg)} .arr.ci .ag::before{color:var(--ci)}
+  .arr.ok .ag::before{color:var(--ok)}   .arr.bad .ag::before{color:var(--danger)}
+  .arr.back .ag::before{content:"\27F5"}
+  .arr.both .ag::before{content:"\27F7"}
+
+  /* ---- steps ---- */
+  .steps{display:grid; gap:9px}
+  .stp{display:grid; grid-template-columns:38px minmax(0,1fr); gap:15px; align-items:center;
+    padding:8px 10px; border:2px solid transparent; border-radius:13px}
+  .stp .sn{font-family:var(--mono); font-weight:800; font-size:16px; width:38px; height:38px; border-radius:11px;
+    display:grid; place-items:center; background:var(--surface-2); border:2px solid var(--hair-2); color:var(--ink-2)}
+  .stp.app .sn{border-color:var(--app); color:var(--app-ink); background:var(--app-tint)}
+  .stp.ci .sn{border-color:var(--ci); color:var(--ci-ink); background:var(--ci-tint)}
+  .stp .body{min-width:0}
+  .stp .sl{font-family:var(--mono); font-weight:750; font-size:19px; color:var(--ink); display:block}
+  .stp .sl .ln{font-family:var(--mono); font-weight:700; font-size:15px; color:var(--muted); margin-left:8px}
+  .stp .res{font-size:17px; color:var(--ink-2); line-height:1.4; margin-top:4px}
+  .stp .res b{color:var(--ink); font-weight:750}
+  .stp .cmd{font-family:var(--mono); font-weight:700; font-size:17px; color:var(--ink); background:var(--surface);
+    border:2px solid var(--hair-2); border-radius:9px; padding:6px 10px; display:block; margin:7px 0 4px;
+    max-width:100%; overflow-x:auto; white-space:pre}
+  .stp.gate{border-color:var(--danger); background:var(--danger-tint); padding:14px}
+  .stp.gate .sn{background:var(--danger-ink); color:var(--on-accent); border-color:var(--danger-ink)}
+  .stp.gate .cmd{border-color:var(--danger)}
+  .stp.gate .res b{color:var(--danger-ink)}
+  .stp.push{border-color:var(--ok); background:var(--ok-tint)}
+  .stp.push .sn{background:var(--ok-ink); color:var(--on-accent); border-color:var(--ok-ink)}
+  .stp.handoff{border-color:var(--cfg); background:var(--cfg-tint)}
+  .stp.handoff .sn{background:var(--cfg-ink); color:var(--on-accent); border-color:var(--cfg-ink)}
+
+  .cut{display:flex; align-items:center; gap:14px; margin:22px 0 12px}
+  .cut::before,.cut::after{content:""; height:2px; background:var(--hair-2); flex:1}
+  .cut span{font-family:var(--mono); font-weight:800; font-size:14px; letter-spacing:.08em; text-transform:uppercase;
+    color:var(--on-accent); background:var(--ink); padding:7px 14px; border-radius:999px; text-align:center}
+  .cut.cfg span{background:var(--cfg-ink)}
+  .cut.app span{background:var(--app-ink)}
+  .cut.bad span{background:var(--danger-ink)}
+  .cut.ok span{background:var(--ok-ink)}
+
+  /* ---- big statements ---- */
+  .verdict{margin-top:18px; padding:18px 22px; border-radius:14px; background:var(--ink); color:var(--paper);
+    font-size:clamp(19px,1.9vw,24px); font-weight:600; line-height:1.4}
+  .verdict b{color:var(--on-ink); font-weight:800}
+  .verdict.bad b{color:var(--on-ink-bad)}
+  .verdict.warm b{color:var(--on-ink-warm)}
+  .verdict.good b{color:var(--on-ink-good)}
+  .take{margin-top:20px; padding:14px 18px; border-radius:13px; border:2.5px dashed var(--hair-2);
+    background:var(--surface-2); font-size:19px; font-weight:600; color:var(--ink-2); line-height:1.4}
+  .take b{color:var(--ink); font-weight:800}
+  .alert{margin-top:18px; padding:15px 18px; border-radius:13px; border-left:7px solid var(--danger);
+    background:var(--danger-tint); color:var(--ink); font-size:19px; line-height:1.42}
+  .alert b{color:var(--danger-ink); font-weight:800}
+  .note{margin-top:18px; padding:15px 18px; border-radius:13px; border-left:7px solid var(--app);
+    background:var(--app-tint); color:var(--ink); font-size:19px; line-height:1.42}
+  .note b{color:var(--app-ink); font-weight:800}
+  .note.cfg{border-left-color:var(--cfg); background:var(--cfg-tint)} .note.cfg b{color:var(--cfg-ink)}
+  .note.ci{border-left-color:var(--ci); background:var(--ci-tint)} .note.ci b{color:var(--ci-ink)}
+  .note.ok{border-left-color:var(--ok); background:var(--ok-tint)} .note.ok b{color:var(--ok-ink)}
+  .ana{font-size:17.5px; color:var(--ink-2); font-style:italic; margin:14px 0 0; text-align:center}
+  .ana b{color:var(--ink); font-style:normal; font-weight:800}
+
+  /* ---- terminal ---- */
+  .term{border:2px solid var(--hair-2); border-radius:14px; background:var(--surface); overflow:hidden; min-width:0}
+  .term.bad{border-color:var(--danger)}
+  .term.ok{border-color:var(--ok)}
+  .term.app{border-color:var(--app)}
+  .term.cfg{border-color:var(--cfg)}
+  .term-h{font-family:var(--mono); font-weight:750; font-size:15px; padding:10px 15px; background:var(--surface-2);
+    color:var(--ink-2); border-bottom:2px solid var(--hair); display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap}
+  .term-h .tag{font-weight:800; font-size:13px; letter-spacing:.05em}
+  .term.bad .term-h{background:var(--danger-tint); color:var(--danger-ink); border-bottom-color:var(--danger-line)}
+  .term.ok .term-h{background:var(--ok-tint); color:var(--ok-ink); border-bottom-color:var(--ok-line)}
+  .term.app .term-h{background:var(--app-tint); color:var(--app-ink); border-bottom-color:var(--app-line)}
+  .term.cfg .term-h{background:var(--cfg-tint); color:var(--cfg-ink); border-bottom-color:var(--cfg-line)}
+  .term pre{margin:0; padding:14px 16px; font-family:var(--mono); font-weight:600; font-size:clamp(14.5px,1.35vw,17.5px);
+    line-height:1.65; color:var(--ink-2); overflow-x:auto; white-space:pre; tab-size:2}
+  .term pre.big{font-size:clamp(15.5px,1.5vw,19.5px)}
+  .term pre .p{color:var(--muted); font-weight:700}
+  .term pre .cm{color:var(--muted); font-weight:500}
+  .term pre .r{color:var(--danger-ink); font-weight:800}
+  .term pre .g{color:var(--ok-ink); font-weight:800}
+  .term pre .w{color:var(--ci-ink); font-weight:800}
+  .term pre .b{color:var(--app-ink); font-weight:800}
+
+  /* ---- reach rows ---- */
+  .rline{display:flex; align-items:center; gap:11px; padding:9px 13px; border-radius:11px;
+    border:2px solid var(--hair-2); background:var(--surface); font-family:var(--mono); font-weight:700;
+    font-size:16.5px; color:var(--ink-2); min-width:0; overflow-wrap:anywhere}
+  .rline .rr{font-weight:800; flex:0 0 auto; font-size:18px}
+  .rline.yes{border-color:var(--ok); background:var(--ok-tint); color:var(--ok-ink)}
+  .rline.no{border-color:var(--danger); background:var(--danger-tint); color:var(--danger-ink)}
+
+  /* ---- skeleton listing ---- */
+  .folder{border:2px solid var(--hair-2); border-radius:16px; background:var(--surface); overflow:hidden; min-width:0;
+    display:flex; flex-direction:column}
+  .folder.app{border-color:var(--app)}
+  .folder.cfg{border-color:var(--cfg)}
+  .folder-h{font-family:var(--mono); font-weight:750; font-size:15px; padding:11px 16px; background:var(--surface-2);
+    color:var(--ink-2); border-bottom:2px solid var(--hair); display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap}
+  .folder.app .folder-h{background:var(--app-tint); color:var(--app-ink); border-bottom-color:var(--app-line)}
+  .folder.cfg .folder-h{background:var(--cfg-tint); color:var(--cfg-ink); border-bottom-color:var(--cfg-line)}
+  .folder-h .tag{font-weight:800; font-size:13px; letter-spacing:.05em}
+  .file{display:grid; grid-template-columns:minmax(0,260px) minmax(0,1fr); gap:16px; padding:11px 16px;
+    border-top:2px solid var(--hair); align-items:baseline}
+  .file:first-of-type{border-top:0}
+  .file .fn{font-family:var(--mono); font-size:18px; font-weight:750; min-width:0; overflow-wrap:anywhere; color:var(--app-ink)}
+  .file .fn .lnn{font-weight:600; font-size:14.5px; color:var(--muted)}
+  .file .fd{font-size:17.5px; color:var(--ink-2); line-height:1.35; min-width:0}
+  .file .fd b{color:var(--ink); font-weight:750}
+
+  /* ---- jargon chips: one term, one plain line ---- */
+  .defs{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-top:14px}
+  .defs.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .defs.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .def{border:2px solid var(--hair-2); border-radius:12px; background:var(--surface-2); padding:12px 14px; min-width:0}
+  .def .dt{font-family:var(--mono); font-weight:800; font-size:16.5px; color:var(--ink); margin-bottom:5px; overflow-wrap:anywhere}
+  .def .dd{font-size:16.5px; color:var(--ink-2); line-height:1.35}
+  .def .dd b{color:var(--ink); font-weight:750}
+  .def.app{border-color:var(--app); background:var(--app-tint)} .def.app .dt{color:var(--app-ink)}
+  .def.cfg{border-color:var(--cfg); background:var(--cfg-tint)} .def.cfg .dt{color:var(--cfg-ink)}
+  .def.ci{border-color:var(--ci); background:var(--ci-tint)}    .def.ci .dt{color:var(--ci-ink)}
+  .def.ok{border-color:var(--ok); background:var(--ok-tint)}    .def.ok .dt{color:var(--ok-ink)}
+  .def.bad{border-color:var(--danger); background:var(--danger-tint)} .def.bad .dt{color:var(--danger-ink)}
+
+  /* ---- the reconcile loop, drawn as three beats plus a wrap-around ---- */
+  .loop{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:14px}
+  .loop.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .beat{border:2.5px solid var(--hair-2); border-radius:14px; padding:14px 16px; background:var(--surface-2); min-width:0}
+  .beat .bn{font-family:var(--mono); font-weight:800; font-size:13px; letter-spacing:.07em; text-transform:uppercase;
+    color:var(--muted); margin-bottom:6px}
+  .beat .bt{font-family:var(--mono); font-weight:800; font-size:clamp(17px,1.7vw,21px); line-height:1.2; color:var(--ink)}
+  .beat .bd{font-size:16.5px; color:var(--ink-2); margin-top:6px; line-height:1.35}
+  .beat.app{border-color:var(--app); background:var(--app-tint)} .beat.app .bt{color:var(--app-ink)}
+  .beat.cfg{border-color:var(--cfg); background:var(--cfg-tint)} .beat.cfg .bt{color:var(--cfg-ink)}
+  .beat.ok{border-color:var(--ok); background:var(--ok-tint)}    .beat.ok .bt{color:var(--ok-ink)}
+  .forever{margin-top:12px; display:flex; align-items:center; justify-content:center; gap:12px;
+    font-family:var(--mono); font-weight:800; font-size:17px; color:var(--on-accent);
+    background:var(--ink); border-radius:12px; padding:11px 16px; text-align:center; flex-wrap:wrap}
+
+  /* ---- PROJECTION DENSITY: keep the type big, take the air out of the gaps,
+         so a figure lands inside one 1280x720 screen ---- */
+  .dfig{padding:clamp(18px,2vw,26px); margin:22px 0}
+  .dbody{margin-top:16px}
+  .doc pre{padding:12px 14px; line-height:1.5}
+  .term pre{padding:12px 14px}
+  .lines{gap:8px; margin-top:12px}
+  .lrow{padding:9px 13px}
+  .split,.trio{gap:14px}
+  .pane{padding:15px 17px; gap:10px}
+  .pane ul{gap:8px}
+  .defs{margin-top:12px; gap:10px}
+  .def{padding:10px 12px}
+  .note,.alert{margin-top:14px; padding:13px 16px}
+  .verdict{margin-top:14px; padding:14px 18px}
+  .take{margin-top:14px; padding:12px 16px}
+  .steps{gap:7px}
+  .stp{padding:6px 8px}
+  .stp.gate{padding:11px}
+  .cut{margin:16px 0 10px}
+  .file{padding:9px 16px}
+  .reveal{gap:12px}
+  .blob{padding:13px 18px}
+  .ana{margin-top:10px}
+  /* a line-by-line table in two columns instead of tall single rows */
+  .lines.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lines.two .lrow{grid-template-columns:minmax(0,1fr); gap:6px; align-items:start}
+
+  /* ---- build-up headers ---- */
+  .sh{display:flex; align-items:center; gap:10px; margin:13px 0 7px}
+  .sh:first-child{margin-top:0}
+  .sh .sn2{font-family:var(--mono); font-weight:800; font-size:14px; width:27px; height:27px; border-radius:9px;
+    display:grid; place-items:center; background:var(--ink); color:var(--paper); flex:0 0 auto}
+  .sh .st2{font-family:var(--mono); font-weight:750; font-size:17.5px; color:var(--ink); line-height:1.25; min-width:0}
+  .sh .st2 small{font-family:var(--sans); font-weight:500; font-style:italic; font-size:14.5px; color:var(--ink-2); margin-left:9px}
+  .sh.bad .sn2{background:var(--danger-ink); color:var(--on-accent)} .sh.bad .st2{color:var(--danger-ink)}
+  .sh.ok .sn2{background:var(--ok-ink); color:var(--on-accent)}      .sh.ok .st2{color:var(--ok-ink)}
+  .sh.ci .sn2{background:var(--ci-ink); color:var(--on-accent)}      .sh.ci .st2{color:var(--ci-ink)}
+  .sh.cfg .sn2{background:var(--cfg-ink); color:var(--on-accent)}    .sh.cfg .st2{color:var(--cfg-ink)}
+  .sh.app .sn2{background:var(--app-ink); color:var(--on-accent)}    .sh.app .st2{color:var(--app-ink)}
+
+  /* ============================ RESPONSIVE / MOTION / PRINT ============================ */
+  @media (max-width:1000px){
+    .lrow{grid-template-columns:minmax(0,1fr); gap:8px}
+    .lines.two{grid-template-columns:minmax(0,1fr)}
+    .defs,.defs.three{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .loop{grid-template-columns:minmax(0,1fr)}
+  }
+  @media (max-width:820px){
+    body{font-size:19px}
+    .split,.trio,.defs,.defs.two,.defs.three{grid-template-columns:minmax(0,1fr)}
+    .file{grid-template-columns:minmax(0,1fr); gap:4px}
+    .reveal{flex-direction:column; align-items:stretch}
+    .arr{flex-direction:row; justify-content:center; padding:2px 0}
+    .arr .ag::before{content:"\2193"}
+    .arr.back .ag::before{content:"\2191"}
+    .arr.both .ag::before{content:"\2195"}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important; scroll-behavior:auto!important}}
+  @media print{
+    .bar{display:none} html{scroll-padding-top:0}
+    body{background:#fff; color:#000; font-size:12pt}
+    .dfig{break-inside:avoid; box-shadow:none; border:1px solid #bbb; page-break-inside:avoid}
+    .verdict,.cut span,.stp .sn,.pane-h .mk,.forever{-webkit-print-color-adjust:exact; print-color-adjust:exact}
+  }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="bar-in">
+    <span class="brand">ARGO CD · <span class="l">what it actually does</span></span>
+    <nav class="idx" id="idx" aria-label="Jump to figure">
+      <a href="#c1" title="A file in Git deploys nothing">1</a>
+      <a href="#c2" title="You have already met this robot — four times">2</a>
+      <a href="#c3" title="Argo CD is that same loop — with the desired state in Git">3</a>
+      <a href="#c4" title="It runs INSIDE the cluster — and that is the security win">4</a>
+      <a href="#c5" title="The Application — the subscription form">5</a>
+      <a href="#c6" title="OutOfSync is NOT an error">6</a>
+      <a href="#c7" title="Sync = apply the difference. And Synced ≠ Healthy">7</a>
+      <a href="#c8" title="Three switches: automated, selfHeal, prune">8</a>
+      <a href="#c9" title="Drift, self-heal, rollback — and the honest boundary">9</a>
+    </nav>
+    <button class="tbtn" id="tbtn" aria-label="Toggle theme"><span id="tico">☀</span> <span id="ttxt">Light</span></button>
+  </div>
+</div>
+
+<div class="deck">
+
+  <!-- ============================ 1 · A FILE DEPLOYS NOTHING ============================ -->
+  <figure class="dfig" id="c1">
+    <div class="dfig-head"><span class="dfig-num">1</span><h2>A file in Git deploys nothing</h2><span class="pill app">the need</span></div>
+    <div class="dbody">
+
+      <div class="folder app">
+        <div class="folder-h"><span>notes-gitops · apps/notes-api/</span><span class="tag">THREE FILES YOU HAVE ALREADY WRITTEN</span></div>
+        <div class="file"><span class="fn">deployment.yaml</span><span class="fd">how many, which image, which probes</span></div>
+        <div class="file"><span class="fn">service.yaml</span><span class="fd">the stable address</span></div>
+        <div class="file"><span class="fn">ingress.yaml</span><span class="fd">the front door</span></div>
+      </div>
+
+      <div class="doc app" style="margin-top:14px">
+        <div class="doc-h"><span>apps/notes-api/deployment.yaml · lines 20–21</span><span class="tag">VERBATIM FROM THE FILE</span></div>
+<pre class="big"><span class="ln">20</span><span class="k">spec:</span>
+<span class="ln">21</span>  <span class="k">replicas:</span> <span class="av">1</span></pre>
+      </div>
+
+      <div class="term" style="margin-top:14px">
+        <div class="term-h"><span>the folder is real, and it is sitting still</span><span class="tag">CONCEPTS-v2.md · ▶ Do it live</span></div>
+<pre><span class="p">$</span> ls "$GITOPS/apps/notes-api"
+<span class="cm">deployment.yaml  ingress.yaml  service.yaml</span></pre>
+      </div>
+
+      <div class="reveal" style="margin-top:16px">
+        <div class="blob app">apps/notes-api/<span class="bs">the file says <b>replicas: 1</b></span></div>
+        <div class="arr bad"><span class="al">who picks it up?</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob cfg">THE CLUSTER<span class="bs">0 Pods · it has never heard of this folder</span></div>
+      </div>
+
+      <p class="ana">a written order pinned to a board. <b>Correct, signed, and doing nothing</b> until somebody takes it down and acts on it.</p>
+
+      <div class="verdict bad">The file says <b>replicas: 1</b>. The cluster runs <b>zero</b>. Nothing in Git can reach across and change a cluster.</div>
+
+      <div class="take"><b>Somebody has to do three things, forever:</b> READ the folder → LOOK at the cluster → MAKE the cluster obey.</div>
+    </div>
+  </figure>
+
+  <!-- ============================ 2 · THE ROBOT YOU ALREADY KNOW ============================ -->
+  <figure class="dfig" id="c2">
+    <div class="dfig-head"><span class="dfig-num">2</span><h2>You have already met this robot — four times</h2><span class="pill warn">the key reveal</span></div>
+    <div class="dbody">
+
+      <div class="split">
+        <div class="pane cfg">
+          <div class="pane-h"><span class="mk">1</span> Deployment</div>
+          <ul>
+            <li>It holds one number: <b><span class="mono">replicas: 3</span></b>.</li>
+            <li>Kill a Pod → <b>it makes another one</b>.</li>
+            <li>You never asked it to. It just keeps that number true.</li>
+          </ul>
+          <span class="stamp">desired: 3 · actual: 2 · act</span>
+        </div>
+        <div class="pane cfg">
+          <div class="pane-h"><span class="mk">2</span> the HPA</div>
+          <ul>
+            <li>It <b>computes</b> a number from CPU, then keeps it true.</li>
+            <li>You ran <span class="mono">kubectl scale</span> — and it <b>overwrote you</b>.</li>
+            <li>Same behaviour, and it already annoyed you once.</li>
+          </ul>
+          <span class="stamp">a controller owns that number</span>
+        </div>
+      </div>
+
+      <div class="defs two" style="margin-top:12px">
+        <div class="def"><div class="dt">3 · ReplicaSet</div><div class="dd">Owns the Pods. Same loop, one layer down.</div></div>
+        <div class="def"><div class="dt">4 · the Ingress controller</div><div class="dd">Reads your Ingress objects, rewrites its own routing to match. Same loop.</div></div>
+      </div>
+
+      <div class="cut"><span>the pattern has a name</span></div>
+
+      <div class="loop">
+        <div class="beat app"><div class="bn">step 1</div><div class="bt">READ DESIRED</div><div class="bd">what was asked for</div></div>
+        <div class="beat cfg"><div class="bn">step 2</div><div class="bt">LOOK AT ACTUAL</div><div class="bd">what is really there</div></div>
+        <div class="beat ok"><div class="bn">step 3</div><div class="bt">CLOSE THE GAP</div><div class="bd">act, if they differ</div></div>
+      </div>
+      <div class="forever"><span aria-hidden="true">🔄</span><span>then start again — FOREVER. Never once. Never on a trigger.</span></div>
+
+      <div class="verdict"><b>A reconcile loop.</b> This is not a feature of one object — it is the <b>single idea Kubernetes is built on</b>.</div>
+
+      <div class="take">Every Kubernetes object you have used is a promise plus a robot that keeps it. <b>Hold that shape</b> — the next figure is only going to move where the promise is written.</div>
+    </div>
+  </figure>
+
+  <!-- ============================ 3 · SAME LOOP, DESIRED STATE IN GIT ============================ -->
+  <figure class="dfig" id="c3">
+    <div class="dfig-head"><span class="dfig-num">3</span><h2>Argo CD is that same loop — with the desired state in Git</h2><span class="pill app">the payoff of figure 2</span></div>
+    <div class="dbody">
+
+      <div class="reveal">
+        <div class="blob app">GIT<span class="bs">desired state<br>apps/notes-api/</span></div>
+        <div class="arr"><span class="al">reads</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob ink">ARGO CD<span class="bs">compare · then make actual match Git</span></div>
+        <div class="arr cfg"><span class="al">applies</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob cfg">CLUSTER<span class="bs">actual state<br>Deployment notes-api</span></div>
+      </div>
+
+      <div class="verdict good">Only <b>one</b> thing is new. Not the loop — <b>where the desired state lives</b>. It moved out of the cluster and into a Git repo.</div>
+
+      <div class="cut app"><span>the everyday anchor</span></div>
+
+      <div class="split">
+        <div class="pane app">
+          <div class="pane-h"><span class="mk">G</span> edit the MASTER copy</div>
+          <ul>
+            <li>Git is the <b>master copy</b>; Argo CD is the <b>sync client</b>.</li>
+            <li>Change the master → <b>the machine follows</b>.</li>
+          </ul>
+          <span class="stamp">that is a DEPLOY</span>
+        </div>
+        <div class="pane bad">
+          <div class="pane-h"><span class="mk">k</span> edit the machine&rsquo;s LOCAL copy</div>
+          <ul>
+            <li>The master doesn&rsquo;t care that you edited locally.</li>
+            <li>It <b>overwrites your copy back</b>, quietly.</li>
+          </ul>
+          <span class="stamp">figure 9 — this one hurts</span>
+        </div>
+      </div>
+
+      <p class="ana"><b>Dropbox for your cluster.</b> Hold that picture; every remaining idea is a detail of it.</p>
+
+      <div class="note"><b>GitOps</b> = desired state in Git + an agent that continuously reconciles the cluster to it. <b>Argo CD is one tool that does it</b> — <b>Flux</b> is another.</div>
+
+      <div class="take"><b>Not new magic. A familiar robot, pointed at a repo.</b></div>
+    </div>
+  </figure>
+
+  <!-- ============================ 4 · IT PULLS, FROM INSIDE ============================ -->
+  <figure class="dfig" id="c4">
+    <div class="dfig-head"><span class="dfig-num">4</span><h2>It runs <span class="mono">INSIDE</span> the cluster — and that is the security win</h2><span class="pill tok">pull, not push</span></div>
+    <div class="dbody">
+
+      <div class="reveal">
+        <div class="blob app">GITHUB<span class="bs">your notes-gitops repo</span></div>
+        <div class="arr back cfg"><span class="al">PULLS · from inside</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob cfg">ARGO CD<span class="bs">ordinary Pods, in your cluster</span></div>
+      </div>
+      <p class="ana">the arrow points <b>out</b> of the cluster, and <b>nothing points in</b>. Argo CD is already inside — <b>it needs no key from anyone</b>.</p>
+
+      <div class="cut bad"><span>the naive alternative</span></div>
+
+      <div class="split">
+        <div class="pane bad">
+          <div class="pane-h"><span class="mk">✗</span> PUSH: give CI a kubeconfig</div>
+          <ul>
+            <li>CI runs <span class="mono">kubectl apply</span> at the cluster from outside.</li>
+            <li>So <b>every build runner holds credentials to production</b>.</li>
+            <li>One leaked secret, one compromised action → <b>your cluster</b>.</li>
+          </ul>
+          <span class="stamp">you automated the deploy by handing out house keys</span>
+        </div>
+        <div class="pane ok">
+          <div class="pane-h"><span class="mk">✓</span> PULL: the agent fetches</div>
+          <ul>
+            <li>Argo CD reads Git and applies <b>locally</b>.</li>
+            <li>CI only needs to <b>write a file into a repo</b>.</li>
+            <li>Cluster credentials <b>never leave the cluster</b>.</li>
+          </ul>
+          <span class="stamp">smallest possible blast radius</span>
+        </div>
+      </div>
+
+      <div class="rline no" style="margin-top:12px"><span class="rr">✗</span> <span>PUSH · CI runner holds a <span class="iv">production kubeconfig</span></span></div>
+      <div class="rline yes" style="margin-top:8px"><span class="rr">✓</span> <span>PULL · CI holds <b>no</b> cluster credentials at all</span></div>
+
+      <div class="verdict bad"><b>Pull-based delivery</b> means you never hand every robot a key to your house.</div>
+    </div>
+  </figure>
+
+  <!-- ============================ 5 · THE APPLICATION ============================ -->
+  <figure class="dfig" id="c5">
+    <div class="dfig-head"><span class="dfig-num">5</span><h2>The <span class="mono">Application</span> — the subscription form</h2><span class="pill app">applied ONCE, by hand</span></div>
+    <div class="dbody">
+
+      <div class="doc app">
+        <div class="doc-h"><span>notes-gitops/argocd/application.yaml · lines 7–23</span><span class="tag">VERBATIM FROM THE FILE</span></div>
+<pre><span class="ln">7</span><span class="k">apiVersion:</span> argoproj.io/v1alpha1
+<span class="ln">8</span><span class="k">kind:</span> <span class="av">Application</span>
+<span class="ln">9</span><span class="k">metadata:</span>
+<span class="ln">10</span>  <span class="k">name:</span> notes-api
+<span class="ln">11</span>  <span class="k">namespace:</span> argocd            <span class="c"># the Application object lives in Argo CD's namespace</span>
+<span class="ln">12</span><span class="k">spec:</span>
+<span class="ln">13</span>  <span class="k">project:</span> default
+<span class="ln">14</span>
+<span class="ln">15</span>  <span class="k">source:</span>
+<span class="ln">16</span>    <span class="c"># ▼▼▼ CHANGE THIS to YOUR notes-gitops repo ▼▼▼</span>
+<span class="ln">17</span>    <span class="k">repoURL:</span> <span class="av">https://github.com/YOUR-GITHUB-USERNAME/notes-gitops.git</span>
+<span class="ln">18</span>    <span class="k">targetRevision:</span> <span class="av">main</span>       <span class="c"># which branch is the source of truth</span>
+<span class="ln">19</span>    <span class="k">path:</span> <span class="av">apps/notes-api</span>       <span class="c"># which folder to apply</span>
+<span class="ln">20</span>
+<span class="ln">21</span>  <span class="k">destination:</span>
+<span class="ln">22</span>    <span class="k">server:</span> <span class="cv">https://kubernetes.default.svc</span>   <span class="c"># this cluster (the one Argo CD runs in)</span>
+<span class="ln">23</span>    <span class="k">namespace:</span> <span class="cv">notes-api</span>                     <span class="c"># where the objects land</span></pre>
+      </div>
+
+      <p class="ana">read it as <b>one English sentence</b>: keep the <b>apps/notes-api</b> folder of <b>this repo</b>, on branch <b>main</b>, running in the <b>notes-api</b> namespace of <b>this cluster</b>.</p>
+
+      <div class="cut app"><span>four fields carry all the meaning</span></div>
+
+      <div class="kv appr"><span class="kvk">repoURL</span><span class="kvn">which repo</span><span class="kvv">https://<wbr>github.com/<wbr>YOUR-GITHUB-USERNAME/<wbr>notes-gitops.git</span></div>
+      <div class="kv appr"><span class="kvk">targetRevision</span><span class="kvn">which branch</span><span class="kvv">main</span></div>
+      <div class="kv appr"><span class="kvk">path</span><span class="kvn">which folder</span><span class="kvv">apps/<wbr>notes-api</span></div>
+      <div class="kv cfgr"><span class="kvk">destination</span><span class="kvn">which cluster + which namespace</span><span class="kvv">https://<wbr>kubernetes.default.svc &nbsp;·&nbsp; notes-api</span></div>
+
+      <div class="term app" style="margin-top:14px">
+        <div class="term-h"><span>you run this ONCE, by hand — the last kubectl of the lecture</span><span class="tag">CONCEPTS-v2.md · ▶ Do it live</span></div>
+<pre class="big"><span class="p">$</span> kubectl apply -f manifests/20-application.yaml
+<span class="cm">application.argoproj.io/notes-api created</span></pre>
+      </div>
+
+      <div class="take"><b>One object, four facts, applied once.</b> From here on you never run <span class="mono">kubectl</span> to deploy again — you change a file.</div>
+    </div>
+  </figure>
+
+  <!-- ============================ 6 · OUTOFSYNC IS NOT AN ERROR ============================ -->
+  <figure class="dfig" id="c6">
+    <div class="dfig-head"><span class="dfig-num">6</span><h2><span class="mono">OutOfSync</span> is <span class="mono">NOT</span> an error</h2><span class="pill warn">the most misread moment</span></div>
+    <div class="dbody">
+
+      <div class="term cfg">
+        <div class="term-h"><span>read the status — this is the moment to slow down</span><span class="tag">CONCEPTS-v2.md · ▶ Do it live</span></div>
+<pre class="big"><span class="p">$</span> kubectl -n argocd get application notes-api</pre>
+      </div>
+
+      <div class="term demo" style="margin-top:12px">
+        <div class="term-h"><span>what comes back</span><span class="tag">OUTPUT SHAPE · DRAWN FOR THE SCREEN</span></div>
+<pre class="big">NAME       SYNC STATUS   HEALTH STATUS
+notes-api  <span class="r">OutOfSync</span>     <span class="w">Missing</span></pre>
+      </div>
+
+      <div class="loop" style="margin-top:14px">
+        <div class="beat app"><div class="bn">it did this</div><div class="bt">READ GIT</div><div class="bd">a Deployment, a Service, an Ingress</div></div>
+        <div class="beat cfg"><div class="bn">and this</div><div class="bt">LOOKED AT THE CLUSTER</div><div class="bd">found nothing running</div></div>
+        <div class="beat"><div class="bn">and then</div><div class="bt">CHANGED NOTHING</div><div class="bd">reported the difference · stopped</div></div>
+      </div>
+
+      <div class="defs two">
+        <div class="def bad"><div class="dt">OutOfSync</div><div class="dd">Git and the cluster <b>disagree</b>. A <b>measurement</b>, not a failure.</div></div>
+        <div class="def bad"><div class="dt">Missing</div><div class="dd">The objects Git describes <b>do not exist yet</b>. Correct — you have not synced.</div></div>
+      </div>
+
+      <div class="doc ci" style="margin-top:14px">
+        <div class="doc-h"><span>application.yaml · lines 29–31 — why you are seeing this at all</span><span class="tag">VERBATIM FROM THE FILE</span></div>
+<pre class="sm"><span class="ln">29</span>    <span class="c"># Automation is deliberately OFF here. Apply this as-is and Argo CD will report</span>
+<span class="ln">30</span>    <span class="c"># OutOfSync and change NOTHING — it compares, reports, and waits for permission.</span>
+<span class="ln">31</span>    <span class="c"># That is the point: you press Sync ONCE by hand so the word means something.</span></pre>
+      </div>
+
+      <div class="verdict warm">It is <b>telling you the truth</b> and <b>waiting for permission</b>. Red on the screen; nothing wrong in the cluster.</div>
+    </div>
+  </figure>
+
+  <!-- ============================ 7 · SYNC, AND SYNCED != HEALTHY ============================ -->
+  <figure class="dfig" id="c7">
+    <div class="dfig-head"><span class="dfig-num">7</span><h2>Sync = apply the difference. And <span class="mono">Synced &ne; Healthy</span></h2><span class="pill ok">two questions, not one</span></div>
+    <div class="dbody">
+
+      <div class="doc ok">
+        <div class="doc-h"><span>sync ONCE by hand, so the word means something concrete</span><span class="tag">CONCEPTS-v2.md · ▶ Do it live</span></div>
+<pre class="sm">kubectl -n argocd patch application notes-api --type merge \
+  -p '{"operation":{"sync":{"revision":"main"}}}'</pre>
+      </div>
+
+      <p class="ana">no magic word: <b>sync applies the difference</b> between Git and the cluster. <b>You never ran <span class="mono">kubectl apply</span></b> — a folder in Git became a running application.</p>
+
+      <div class="cut"><span>now: two separate questions everyone conflates</span></div>
+
+      <div class="split">
+        <div class="pane app">
+          <div class="pane-h"><span class="mk">?</span> SYNC</div>
+          <ul>
+            <li>Does the cluster <b>match Git</b>?</li>
+            <li>Compares <b>text</b> — the objects Git describes vs the objects that exist.</li>
+          </ul>
+          <span class="stamp">Synced &nbsp;/&nbsp; OutOfSync</span>
+        </div>
+        <div class="pane cfg">
+          <div class="pane-h"><span class="mk">?</span> HEALTH</div>
+          <ul>
+            <li>Do the resulting objects <b>actually work</b>?</li>
+            <li>Watches <b>reality</b> — Pods Ready, rollout complete.</li>
+          </ul>
+          <span class="stamp">Healthy &nbsp;/&nbsp; Degraded &nbsp;/&nbsp; Missing</span>
+        </div>
+      </div>
+
+      <div class="cut bad"><span>so this is possible — and it catches everyone</span></div>
+
+      <div class="term demo bad">
+        <div class="term-h"><span>you committed a typo in the image tag, and synced it perfectly</span><span class="tag">DRAWN FOR THE SCREEN · NOT A FILE QUOTE</span></div>
+<pre class="big">NAME       SYNC STATUS   HEALTH STATUS
+notes-api  <span class="g">Synced</span>        <span class="r">Degraded</span>   <span class="cm">← ImagePullBackOff</span></pre>
+      </div>
+
+      <div class="verdict bad">A broken image is <b>perfectly Synced</b> and <b>Degraded</b> at the same time. <b>Sync says nothing about whether it works.</b></div>
+
+      <div class="take"><b>Synced</b> = you shipped exactly what Git says. <b>Healthy</b> = what Git says is any good. <b>Argo CD guarantees the first, never the second.</b></div>
+    </div>
+  </figure>
+
+  <!-- ============================ 8 · THREE SWITCHES ============================ -->
+  <figure class="dfig" id="c8">
+    <div class="dfig-head"><span class="dfig-num">8</span><h2>Three switches: <span class="mono">automated</span>, <span class="mono">selfHeal</span>, <span class="mono">prune</span></h2><span class="pill cfg">syncPolicy</span></div>
+    <div class="dbody">
+
+      <p class="ana">pressing <b>Sync</b> yourself is still a person in the loop. These three remove them — <b>one at a time, and each changes something different.</b></p>
+
+      <div class="lines">
+        <div class="lrow appr"><span class="lc">automated</span><span class="ld"><b>Git changes → sync it.</b> No button, no human. A commit <i>is</i> the deploy.</span></div>
+        <div class="lrow cfgr"><span class="lc">selfHeal</span><span class="ld"><b>Cluster drifts → put it back.</b> Anything changed by hand is reverted to what Git says.</span></div>
+        <div class="lrow bad"><span class="lc">prune</span><span class="ld"><b>File deleted from Git → object deleted from the cluster.</b> Deletion becomes a deploy too.</span></div>
+      </div>
+
+      <div class="doc ci" style="margin-top:14px">
+        <div class="doc-h"><span>application.yaml · lines 38–40 — the file&rsquo;s own definitions</span><span class="tag">VERBATIM FROM THE FILE</span></div>
+<pre class="sm"><span class="ln">38</span>    <span class="c">#   automated  = when Git changes, sync it (no button)</span>
+<span class="ln">39</span>    <span class="c">#   prune      = a file deleted from Git deletes the object from the cluster</span>
+<span class="ln">40</span>    <span class="c">#   selfHeal   = a manual kubectl change is reverted back to what Git says</span></pre>
+      </div>
+
+      <div class="doc cfg" style="margin-top:12px">
+        <div class="doc-h"><span>turn automation on — from here, Git isn&rsquo;t a suggestion, it&rsquo;s enforced</span><span class="tag">CONCEPTS-v2.md · ▶ Do it live</span></div>
+<pre class="sm">kubectl -n argocd patch application notes-api --type merge \
+  -p '{"spec":{"syncPolicy":{"automated":{"prune":true,"selfHeal":true}}}}'</pre>
+      </div>
+
+      <div class="alert"><b><span class="mono">prune</span> is OFF by default</b> — because a mistaken sync could otherwise <b>wipe objects</b>. Turning it on is a real decision, not a formality.</div>
+
+      <div class="take"><b>automated</b> = ship on commit · <b>selfHeal</b> = undo drift · <b>prune</b> = delete means delete.</div>
+    </div>
+  </figure>
+
+  <!-- ============================ 9 · DRIFT, SELF-HEAL, ROLLBACK, BOUNDARY ============================ -->
+  <figure class="dfig" id="c9">
+    <div class="dfig-head"><span class="dfig-num">9</span><h2>Drift &rarr; self-heal &rarr; rollback &rarr; the honest boundary</h2><span class="pill warn">the money point</span></div>
+    <div class="dbody">
+
+      <div class="steps">
+        <div class="stp gate">
+          <div class="sn">1</div>
+          <div class="body"><span class="sl">2am. The site is slow. You do what you have done all course.</span>
+            <span class="cmd">kubectl -n notes-api scale deploy notes-api --replicas=7</span>
+            <div class="res"><b>7</b> — it looks like it worked.</div>
+          </div>
+        </div>
+        <div class="stp push">
+          <div class="sn">2</div>
+          <div class="body"><span class="sl">Read it again. <b>~2 SECONDS</b> later.</span>
+            <span class="cmd">kubectl -n notes-api get deploy notes-api</span>
+            <div class="res">back to <b>3</b>. Nobody undid that.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="verdict bad">Argo CD saw the cluster say <b>7</b>, saw Git say <b>3</b>, and made the cluster match Git. The cluster differing from Git is <b>drift</b>. Undoing it is <b>self-heal</b>.</div>
+
+      <div class="split" style="margin-top:14px">
+        <div class="pane ok">
+          <div class="pane-h"><span class="mk">✓</span> PROTECTION</div>
+          <ul>
+            <li>Nobody changes production <b>silently</b>.</li>
+            <li>What Git says is what runs — <b>provably</b>.</li>
+          </ul>
+        </div>
+        <div class="pane bad">
+          <div class="pane-h"><span class="mk">!</span> TRAP</div>
+          <ul>
+            <li>A <b>real</b> emergency fix vanishes in seconds.</li>
+            <li><b>No error. No warning.</b> Just gone.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="verdict good">The rule that follows, and the only one to memorise: <b>to change the cluster, change Git.</b> <span style="opacity:.85">(You felt this with the HPA. Never fight a controller — change what it wants.)</span></div>
+
+      <div class="doc app" style="margin-top:14px">
+        <div class="doc-h"><span>a bad change ships — undo it the only way GitOps needs</span><span class="tag">CONCEPTS-v2.md · ▶ Do it live</span></div>
+<pre class="sm">git -C "$GITOPS" revert --no-edit HEAD
+git -C "$GITOPS" push origin main</pre>
+      </div>
+      <p class="ana"><b>the audit log and the undo button are the same object.</b> Who, when, why — and back again — all of it is <span class="mono">git log</span>.</p>
+
+      <div class="cut bad"><span>the boundary · say this out loud</span></div>
+
+      <div class="verdict bad"><b>Argo CD does not build images, and it does not invent tags.</b> It only makes the cluster match Git.</div>
+
+      <div class="doc bad" style="margin-top:14px">
+        <div class="doc-h"><span>apps/notes-api/deployment.yaml · line 32 — the one line CI rewrites</span><span class="tag">VERBATIM FROM THE FILE</span></div>
+<pre class="sm"><span class="ln">32</span>        <span class="k">image:</span> <span class="bv">ghcr.io/sohamkaralkar/notes-api:0.6.0</span>   <span class="c"># ← CI rewrites this line on every push</span></pre>
+      </div>
+
+      <div class="loop four">
+        <div class="beat app"><div class="bn">1 · you</div><div class="bt">git push</div><div class="bd">code</div></div>
+        <div class="beat"><div class="bn">2 · CI</div><div class="bt">build · test · push image</div><div class="bd">tagged with the commit SHA</div></div>
+        <div class="beat app"><div class="bn">3 · the step nobody explains</div><div class="bt">CI WRITES THE TAG INTO GIT</div><div class="bd">that one line, above</div></div>
+        <div class="beat cfg"><div class="bn">4 · Argo CD</div><div class="bt">sees Git changed &rarr; syncs</div><div class="bd">it&rsquo;s running</div></div>
+      </div>
+
+      <div class="take"><b>Argo CD is step 4 only.</b> Something else must write the new tag into Git — <b>step 3 is the join between CI and CD.</b></div>
+    </div>
+  </figure>
+
+</div>
+
+<script>
+  /* theme toggle — LIGHT by default (system preference deliberately ignored), persisted */
+  (function(){
+    var root=document.documentElement, b=document.getElementById('tbtn'),
+        i=document.getElementById('tico'), x=document.getElementById('ttxt');
+    if(root.getAttribute('data-theme')!=='dark') root.setAttribute('data-theme','light');
+    function cur(){ return root.getAttribute('data-theme')==='dark' ? 'dark' : 'light'; }
+    function paint(){var d=cur()==='dark'; i.textContent=d?'☾':'☀'; x.textContent=d?'Dark':'Light';}
+    b.addEventListener('click',function(){var n=cur()==='dark'?'light':'dark'; root.setAttribute('data-theme',n);
+      try{localStorage.setItem('l17-argocd-theme',n);}catch(e){} paint();});
+    paint();
+  })();
+
+  /* index highlight + arrow-key nav — the presenter's primary control */
+  (function(){
+    var figs=[].slice.call(document.querySelectorAll('.dfig'));
+    var links={}; document.querySelectorAll('.idx a').forEach(function(a){links[a.getAttribute('href').slice(1)]=a;});
+    var nav=document.getElementById('idx');
+    function barh(){ return parseInt(getComputedStyle(document.documentElement).getPropertyValue('--barh'),10)||74; }
+    function go(k){ var f=figs[k]; if(!f) return;
+      window.scrollTo({top:Math.max(0,f.getBoundingClientRect().top+window.scrollY-barh()-10), behavior:'smooth'}); }
+    if('IntersectionObserver' in window){
+      var vis=new Set();
+      var io=new IntersectionObserver(function(es){
+        es.forEach(function(e){ if(e.isIntersecting) vis.add(e.target.id); else vis.delete(e.target.id); });
+        for(var k=0;k<figs.length;k++){ var id=figs[k].id;
+          if(vis.has(id)){
+            Object.keys(links).forEach(function(x){links[x].classList.toggle('on',x===id);});
+            var a=links[id]; if(nav&&a){ nav.scrollTo({left:a.offsetLeft-nav.clientWidth/2+a.offsetWidth/2, behavior:'smooth'}); }
+            break; } }
+      },{rootMargin:'-12% 0px -70% 0px'});
+      figs.forEach(function(f){io.observe(f);});
+    }
+    function curIndex(){ var y=window.scrollY+barh()+40, best=0;
+      for(var k=0;k<figs.length;k++){ if(figs[k].offsetTop<=y) best=k; } return best; }
+    /* ↑/↓ reveal the rest of a figure that is taller than the projected screen,
+       then move on. ←/→ always jump figure to figure. */
+    function step(dir){
+      var i=curIndex(), f=figs[i], page=(window.innerHeight-barh())*0.75;
+      var top=f.offsetTop-barh()-10, bottom=f.offsetTop+f.offsetHeight;
+      if(dir>0 && bottom > window.scrollY+window.innerHeight+8){
+        window.scrollTo({top:window.scrollY+page, behavior:'smooth'}); return; }
+      if(dir<0 && window.scrollY > top+8){
+        window.scrollTo({top:Math.max(0,window.scrollY-page), behavior:'smooth'}); return; }
+      go(Math.min(figs.length-1,Math.max(0,i+dir)));
+    }
+    document.addEventListener('keydown',function(e){
+      if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if(e.key==='ArrowRight'){ e.preventDefault(); go(Math.min(figs.length-1,curIndex()+1)); }
+      else if(e.key==='ArrowLeft'){ e.preventDefault(); go(Math.max(0,curIndex()-1)); }
+      else if(e.key==='ArrowDown'){ e.preventDefault(); step(1); }
+      else if(e.key==='ArrowUp'){ e.preventDefault(); step(-1); }
+    });
+  })();
+</script>
+</body>
+</html>

@@ -32,32 +32,13 @@ wrote it?** You keep it in a **drawer that lives outside the room** — a volume
 
 ---
 
-## Step 1 — meet the cloakroom (the StorageClass)
+## Step 1 — pin the namespace and carry the config forward
 
-Before you claim any storage, look at the rules the cluster ships with:
-
-```bash
-kubectl get storageclass
-```
-
-**You should see:**
-```
-NAME                 PROVISIONER             RECLAIMPOLICY   VOLUMEBINDINGMODE      ...
-standard (default)   rancher.io/local-path   Delete          WaitForFirstConsumer   ...
-```
-
-**What just happened:** three facts in one row, and each one bites later. The **provisioner** is
-`rancher.io/local-path` — it makes a plain directory on the node. The **reclaim policy** is `Delete`
-— delete the claim and the storage is destroyed. The **binding mode** is `WaitForFirstConsumer` —
-which explains the puzzle in the next step. You never wrote this; it came with the cluster.
-
----
-
-## Step 2 — pin the namespace and carry the config forward
+Everything lives in the `notes-api` namespace — set it once so you never type `-n`:
 
 ```bash
-kubectl config set-context --current --namespace=notes-api   # so you don't type -n every time
 kubectl create namespace notes-api 2>/dev/null || true
+kubectl config set-context --current --namespace=notes-api
 
 kubectl apply -f manifests/00-config.yaml
 ```
@@ -73,6 +54,28 @@ just carrying it forward so the app has its settings and API key when it starts.
 
 ---
 
+## Step 2 — meet the cloakroom (the StorageClass)
+
+Before you claim any storage, read the house rules the cluster ships with. **You never wrote this —
+it came with the cluster:**
+
+```bash
+kubectl get storageclass
+```
+
+**You should see:**
+```
+NAME                 PROVISIONER             RECLAIMPOLICY   VOLUMEBINDINGMODE      ...
+standard (default)   rancher.io/local-path   Delete          WaitForFirstConsumer   ...
+```
+
+**What just happened:** three facts in one row, and each one bites later. The **provisioner** is
+`rancher.io/local-path` — it makes a plain directory on the node. The **reclaim policy** is `Delete`
+— delete the claim and the storage is destroyed (you'll feel that in Step 7). The **binding mode** is
+`WaitForFirstConsumer` — which explains the puzzle in the very next step.
+
+---
+
 ## Step 3 — hand in the claim ticket, alone (it just sits there)
 
 Apply the PVC **on its own** — no Pod yet. Read it as one sentence: *"I claim 1Gi, mountable
@@ -85,12 +88,13 @@ kubectl get pvc notes-data
 
 **You should see** (after a few seconds):
 ```
+persistentvolumeclaim/notes-data created
 NAME         STATUS    VOLUME   CAPACITY   ACCESS MODES   STORAGECLASS   AGE
 notes-data   Pending                                      standard       3s
 ```
 
 **What just happened:** `Pending`. No volume, no capacity, no binding. **It is not broken.** Remember
-`WaitForFirstConsumer` from Step 1? This is it, working exactly as designed. The storage is
+`WaitForFirstConsumer` from Step 2? This is it, working exactly as designed. The storage is
 node-local — a directory on one node's disk — so the cloakroom *waits* to learn which node the Pod
 lands on before making the coat. If it made the disk on node A but the Pod ran on node B, the Pod
 could never reach its own data. **A lone PVC on this class is *supposed* to be Pending.**
@@ -100,17 +104,27 @@ could never reach its own data. **A lone PVC on this class is *supposed* to be P
 ## Step 4 — hand over the ticket, and the coat appears
 
 Now apply the consumer — the Deployment (`ghcr.io/sohamkaralkar/notes-api:0.3.0`, which persists) and the same Ingress.
-Look at the three lines that are new versus the Config lab:
+Look first at the lines that are new versus the Config lab:
 
 ```bash
 cat manifests/10-notes-api.yaml | grep -A6 volumeMounts
 ```
-The Deployment now sets `DATA_DIR=/data` (the on-switch — v0.3.0 writes to disk *only* when it's set),
-mounts a volume at `/data`, and sources that volume from the `notes-data` PVC. Apply it:
+**You should see:**
+```
+        volumeMounts:
+        - name: data
+          mountPath: /data
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: notes-data
+```
+The Deployment also sets `DATA_DIR=/data` (the on-switch — v0.3.0 writes to disk *only* when it's
+set), mounts a volume at `/data`, and sources that volume from the `notes-data` PVC. Apply it:
 
 ```bash
 kubectl apply -f manifests/10-notes-api.yaml -f manifests/20-ingress.yaml
-kubectl rollout status deploy/notes-api
+kubectl rollout status deploy/notes-api --timeout=90s
 kubectl get pvc notes-data
 ```
 
@@ -120,6 +134,17 @@ deployment "notes-api" successfully rolled out
 NAME         STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   AGE
 notes-data   Bound    pvc-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx   1Gi        RWO            standard       30s
 ```
+
+Confirm the front door is open before you start curling at it:
+```bash
+curl -H 'Host: notes.localhost' http://localhost:8080/
+```
+**You should see:**
+```
+notes-api running — try GET /notes
+```
+*(If you get a `404` for the first second or two, wait and run it again — the ingress controller
+takes a moment to load the rule.)*
 
 **What just happened:** `Bound`. The scheduler placed the Pod, the provisioner made a real directory
 on that node and wrote a PV, the binder paired PV to PVC, and the kubelet mounted it at `/data`.
@@ -134,24 +159,22 @@ not by the claim.
 ## Step 5 — THE PAYOFF: kill the Pod on purpose, the note lives
 
 This is the whole hour in three welded commands. First write a note — it lands in `/data/notes.json`
-on the mounted volume:
+on the mounted volume (`POST` needs the API key from the Config lab):
 
 ```bash
-curl -s -X POST -H 'Host: notes.localhost' -H 'X-API-Key: sk-DEMO-12345' \
-  -H 'Content-Type: application/json' \
-  -d '{"text":"hello coat-check — will I survive?"}' http://localhost:8080/notes
+curl -s -X POST -H "Host: notes.localhost" -H "X-API-Key: sk-DEMO-12345" \
+  -H "Content-Type: application/json" -d "{\"text\":\"survive me\"}" http://localhost:8080/notes
 ```
 **You should see:**
 ```
-{"id":1,"text":"hello coat-check — will I survive?"}
+{"id":1,"text":"survive me"}
 ```
 
 Now do the destructive thing — **delete the exact Pod that handled it** (a whiteboard-wipe, on purpose):
 
 ```bash
-POD=$(kubectl get pod -l app=notes-api -o jsonpath='{.items[0].metadata.name}')
-kubectl delete pod "$POD"
-kubectl rollout status deploy/notes-api
+kubectl delete pod -l app=notes-api
+kubectl rollout status deploy/notes-api --timeout=90s
 ```
 **You should see:**
 ```
@@ -166,8 +189,10 @@ curl -s -H 'Host: notes.localhost' http://localhost:8080/notes
 ```
 **You should see:**
 ```
-[{"id":1,"text":"hello coat-check — will I survive?"}]
+[{"id":1,"text":"survive me"}]
 ```
+*(Give it a few seconds if the first try is empty or errors — the new Pod has to become Ready and the
+ingress endpoints have to catch up.)*
 
 **Now think:** the Pod that wrote that note is **gone**. Fresh container, fresh Python process, fresh
 disposable whiteboard — *so why is the note still here?*
@@ -180,17 +205,18 @@ bytes never lived in the container — they lived on the volume. **Your app is f
 
 ## Step 6 — prove the coat is real (bytes on the node's disk)
 
-The volume isn't a metaphor. Go look at the actual file on the node's disk:
+The volume isn't a metaphor. Follow the PVC to its PV, to the directory on the node, and `cat` the
+file. The `kind` node is itself a Docker container named `local-cluster-control-plane`:
 
 ```bash
-PV=$(kubectl get pvc notes-data -o jsonpath='{.spec.volumeName}')
-HOST_PATH=$(kubectl get pv "$PV" -o jsonpath='{.spec.hostPath.path}')
-docker exec local-cluster-control-plane sh -c "cat '$HOST_PATH/notes.json'"
+PV=$(kubectl get pvc notes-data -o "jsonpath={.spec.volumeName}")
+HOST_PATH=$(kubectl get pv "$PV" -o "jsonpath={.spec.hostPath.path}")
+docker exec local-cluster-control-plane sh -c "cat \"$HOST_PATH/notes.json\""
 ```
 
 **You should see:**
 ```
-[{"id": 1, "text": "hello coat-check — will I survive?"}]
+[{"id": 1, "text": "survive me"}]
 ```
 
 **What just happened:** there it is — a file, on a disk, exactly like every database you've ever used.
@@ -199,6 +225,65 @@ Two details people get wrong: on this `kind` build the node path is under `.spec
 named `local-cluster-control-plane` — which is why `docker exec` reaches its disk. Kubernetes didn't
 restart the *Pod*; it made a **new Pod** that **binds the same PVC**. Storage is just Linux; K8s is
 the bookkeeping that makes "the storage follows the workload" a reliable property.
+
+---
+
+## Step 7 — BREAK IT: delete the PVC, and the data is gone
+
+The Pod is Running, the app is fine. Watch what deleting the **claim** does — remember, this
+StorageClass's reclaim policy is `Delete`.
+
+**Real-life gotcha first:** you **cannot** delete a PVC while a Pod mounts it. The `pvc-protection`
+finalizer blocks it and the delete just hangs on `Terminating`. Release it by scaling the app to zero:
+
+```bash
+kubectl scale deploy/notes-api --replicas=0
+kubectl delete pvc notes-data --timeout=90s
+```
+**You should see:**
+```
+deployment.apps/notes-api scaled
+persistentvolumeclaim "notes-data" deleted
+```
+
+Gone — reclaim policy `Delete` destroyed the underlying volume **with** the claim. Now bring the app
+back:
+
+```bash
+kubectl scale deploy/notes-api --replicas=1
+kubectl get pod -l app=notes-api
+```
+**You should see** (give it a few seconds — the new Pod names a claim that no longer exists, so it
+cannot start):
+```
+NAME                         READY   STATUS    RESTARTS   AGE
+notes-api-xxxxxxxxxx-xxxxx   0/1     Pending   0          10s
+```
+
+**Now think:** where do you look? Same reflex, every time — a stuck Pod's reason is in its Events:
+
+```bash
+kubectl describe pod -l app=notes-api | grep -iE "persistentvolumeclaim|unbound|not found|FailedScheduling" | tail -4
+```
+**You should see** lines naming the missing claim — the key phrase is
+`persistentvolumeclaim "notes-data" not found`.
+
+**Stuck Pod → `describe` → Events.** That is the reflex. The fix is to re-create the PVC — but the old
+data is **lost**, because `Delete` destroyed the storage along with the claim:
+
+```bash
+kubectl apply -f manifests/05-pvc.yaml
+kubectl rollout status deploy/notes-api --timeout=90s
+```
+**You should see:**
+```
+persistentvolumeclaim/notes-data created
+deployment "notes-api" successfully rolled out
+```
+
+> **Irreplaceable data?** Set the PV's `reclaimPolicy: Retain` — deleting the claim then leaves the
+> volume behind instead of destroying it. And note the good news: deleting a **Deployment** never
+> deletes its PVC.
 
 ---
 
@@ -235,6 +320,8 @@ When Kubernetes pairs a PVC to a PV, both flip to `Bound`. That pairing is the w
   the new Pod mounts the same PVC.
 - **Reclaim policy** matters: `Delete` (kind's default) destroys the storage with the PVC —
   irreversible. `Retain` keeps it. And deleting a *Deployment* never deletes its PVC.
+- You **cannot** delete a PVC a Pod still mounts — the `pvc-protection` finalizer holds it in
+  `Terminating` until you scale the workload down.
 
 **Clean up when you're done** (frees the namespace for the next lecture):
 ```bash

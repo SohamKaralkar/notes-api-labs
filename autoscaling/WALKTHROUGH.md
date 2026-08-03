@@ -36,42 +36,89 @@ Keep that picture in mind. Now let's build it.
 
 ---
 
-## Step 1 — put the app + the autoscaler on the cluster
+## Step 1 — put the app AND its autoscaler on the cluster
+
+Everything in this lecture lives in the `notes-api` namespace — set it once so you never type `-n`:
 
 ```bash
-kubectl config set-context --current --namespace=notes-api   # so you don't type -n every time
 kubectl create namespace notes-api 2>/dev/null || true
+kubectl config set-context --current --namespace=notes-api
 
 kubectl apply -f manifests/00-config.yaml -f manifests/05-pvc.yaml
 kubectl apply -f manifests/10-notes-api.yaml -f manifests/20-ingress.yaml
 kubectl apply -f manifests/30-hpa.yaml
+kubectl rollout status deploy/notes-api --timeout=90s
 ```
+
+**You should see:**
+```
+horizontalpodautoscaler.autoscaling/notes-api created
+deployment "notes-api" successfully rolled out
+```
+
+The load you drive later hits `/work` **through the front door**, so confirm the ingress rule is
+loaded before you go on:
+```bash
+curl -H 'Host: notes.localhost' http://localhost:8080/
+```
+**You should see:**
+```
+notes-api running — try GET /notes
+```
+*(If you get a `404` for the first second or two, wait and run it again — the ingress controller
+takes a moment to load the rule.)*
 
 **What just happened:** you deployed the app (v0.6.0 — it has a `/work` endpoint that burns CPU) and
-then the **HPA** on top of it. Two facts make the whole lecture work, and they're worth a look:
-
-```bash
-grep -A6 resources manifests/10-notes-api.yaml   # each Pod REQUESTS cpu: 100m
-grep -E 'min|max|averageUtilization' manifests/30-hpa.yaml   # 3 / 10 / 50
-```
-**You should see:** `requests.cpu: 100m` in the Deployment, and `minReplicas: 3`, `maxReplicas: 10`,
-`averageUtilization: 50` in the HPA. That request is the **denominator**: the HPA scales on
-*utilisation = CPU used ÷ requests.cpu*. No request → no fraction → `<unknown>` → it never scales.
-That's why the Resources lab (requests) had to come before the Autoscaling lab.
+then the **HPA** on top of it. Note what the Deployment does *not* have: a static `replicas` field.
+Since an earlier lab that count was a number you guessed and pinned; from now on a **controller owns it.**
 
 ---
 
-## Step 2 — confirm it holds at the floor while idle
+## Step 2 — the three things that make autoscaling possible
+
+**One: the HPA's eyes.** It reads live CPU from **metrics-server** — the same source as `kubectl top`.
+No metrics-server, no autoscaling:
+
+```bash
+kubectl top nodes
+```
+**You should see** a table with real CPU and MEMORY numbers for the node (not `<unknown>`).
+
+**Two: the denominator.** The HPA scales on *utilisation = CPU used ÷ `requests.cpu`*. No CPU request
+→ no fraction → `<unknown>` → it never scales. That is the hard reason the Resources lab came before the Autoscaling lab:
+
+```bash
+grep -A6 resources manifests/10-notes-api.yaml
+```
+**You should see:**
+```
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+```
+
+**Three: the target and the guardrails** — hold each Pod near 50% CPU, never fewer than 3, never more
+than 10 (`maxReplicas` is the fuse on your cloud bill):
+
+```bash
+grep -E "min|max|averageUtilization" manifests/30-hpa.yaml
+```
+**You should see** `minReplicas: 3`, `maxReplicas: 10` and `averageUtilization: 50` (plus one comment
+line that happens to contain the letters "min").
+
+Now read the live HPA — give it about 30 seconds so metrics register:
 
 ```bash
 kubectl get hpa notes-api
 ```
-
-**You should see** (give it ~30 seconds so metrics register — CPU may read `<unknown>` for the first
-few seconds, that's normal):
+**You should see** (CPU may read `<unknown>` for the first few seconds — that's normal, re-run it):
 ```
-NAME        REFERENCE              TARGETS       MINPODS   MAXPODS   REPLICAS
-notes-api   Deployment/notes-api   cpu: 1%/50%   3         10        3
+NAME        REFERENCE              TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+notes-api   Deployment/notes-api   cpu: 1%/50%   3         10        3          45s
 ```
 
 **What just happened:** read `TARGETS: 1%/50%` aloud — current CPU utilisation is ~1%, the target is
@@ -84,7 +131,8 @@ column is the one number the HPA writes; everything downstream is the machinery 
 ## Step 3 — THE RUSH: drive load and watch lanes open (the centrepiece)
 
 Open **three panes**. In pane 1, start the load — `bench/load.sh` fires **15 concurrent** `curl`s at
-`/work?n=3` (the CPU-burning handler), waits, and loops, so the traffic stays sustained:
+`/work?n=3` (the CPU-burning handler), waits, and loops, so the traffic stays sustained. (That's
+exactly the load the live demo drives; it just runs it in the background.)
 
 ```bash
 # PANE 1 — the rush. 15 concurrent /work?n=3, looping. Ctrl-C to stop.
@@ -106,7 +154,7 @@ kubectl get hpa -w
 kubectl get pods -l app=notes-api -w
 ```
 
-**You should see** (within roughly a minute):
+**You should see** (within roughly 30–60 seconds):
 ```
 # pane 2 — TARGETS blows past 50%, REPLICAS climbs up toward the ceiling
 notes-api   ...   cpu: 210%/50%   3   10   3
@@ -117,37 +165,39 @@ notes-api-xxxx-bbbbb   1/1   Running             0   20s
 ```
 
 **What just happened:** utilisation blew past 50%, so the HPA computed it needs more Pods and patched
-`spec.replicas` upward. New Pods spun up, passed their readiness probe, and took traffic —
+`spec.replicas` upward. New Pods spun up, **passed their readiness probe**, and took traffic —
 **automatically, with you touching nothing.** How far it climbs depends on how hard the load pushes
-CPU and how much the node can give; it settles somewhere **up toward the max of 10** and can jump
-there in one cycle. Don't memorise a number — remember the **shape**: idle holds at the floor, load
-pushes up toward max.
+CPU and how much the node can give; it can jump most of the way to the ceiling in a single cycle.
+Don't memorise a staircase — remember the **shape**: idle holds at the floor, load pushes up toward 10.
 
 ---
 
 ## Step 4 — stop the rush and watch the lanes close
 
-Go to **pane 1 and press Ctrl-C** to end the load. Then watch the count drain back:
+Go to **pane 1 and press Ctrl-C** to end the load. Then give it the ~15s scale-down window and look:
 
 ```bash
-# PANE 2 or a new pane — watch replicas drain back to the floor
-kubectl get deploy notes-api -w
+kubectl get hpa notes-api
+kubectl get deploy notes-api
 ```
 
-**You should see** (after the scale-down window — this rig shortens it to 15s so you don't wait):
+**You should see** utilisation fallen back toward `1%/50%`, and the Deployment drained back to the
+floor of 3:
 ```
-NAME        READY   UP-TO-DATE   AVAILABLE
-notes-api   6/6     6            6
-notes-api   3/3     3            3
+NAME        REFERENCE              TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+notes-api   Deployment/notes-api   cpu: 1%/50%   3         10        3          8m
+
+NAME        READY   UP-TO-DATE   AVAILABLE   AGE
+notes-api   3/3     3            3           8m
 ```
 
 **What just happened:** with the load gone, utilisation fell back toward 1%, the HPA recomputed
-`desired = 3`, and scaled the extra Pods away. That round trip — **floor → up under load → back to
+`desired = 3`, and drained the extra Pods away. That round trip — **floor → up under load → back to
 floor** — is the entire elastic cycle, and it ran without you running `kubectl scale` once.
 
-> **Scale up fast, scale down slow — on purpose.** Being short hurts users *now*, so scale-up has no
-> waiting period. Scale-down waits out a **stabilisation window** so a brief lull doesn't close a
-> lane you'll reopen in 30 seconds. Its real default is **300 seconds (five minutes)** — the right
+> **Scale up fast, scale down slow — on purpose.** Being short-staffed hurts users *now*, so scale-up
+> has no waiting period. Scale-down waits out a **stabilisation window** so a brief lull doesn't close
+> a lane you'll reopen in 30 seconds. Its real default is **300 seconds (five minutes)** — the right
 > production value. This rig sets it to **15s** purely so the scale-down is visible in one lesson.
 
 ---
@@ -162,8 +212,8 @@ kubectl get deploy notes-api
 ```
 **You should see:** it *looks* like it worked — 8 Pods coming up:
 ```
-NAME        READY   UP-TO-DATE   AVAILABLE
-notes-api   3/8     8            3
+NAME        READY   UP-TO-DATE   AVAILABLE   AGE
+notes-api   3/8     8            3           9m
 ```
 
 **Now wait about 30 seconds and look again:**
@@ -172,23 +222,22 @@ kubectl get deploy notes-api
 ```
 **You should see:**
 ```
-NAME        READY   UP-TO-DATE   AVAILABLE
-notes-api   3/3     3            3
+NAME        READY   UP-TO-DATE   AVAILABLE   AGE
+notes-api   3/3     3            3           10m
 ```
 
 **Now think:** you ran no other command. Nobody undid it. So **who scaled it back to 3?**
-
-The **HPA**. On its next ~15s cycle it read the low utilisation, computed `desired = 3`, saw the
-Deployment sitting at 8, and *patched it back to its own answer*. Your `kubectl scale` and the HPA are
-two writers fighting over `spec.replicas` — and the HPA, running every 15 seconds forever, **always
-wins.** Prove exactly that with one command:
 
 ```bash
 # Any time kubectl scale "doesn't stick," check for an HPA on that workload FIRST.
 kubectl get hpa notes-api
 ```
-**You should see** the `REFERENCE` column pointing at `Deployment/notes-api` with `TARGETS 1%/50%` —
-proof an HPA owns this Deployment and *why* it wants 3 (utilisation far below target).
+**You should see** the `REFERENCE` column pointing at `Deployment/notes-api` with `TARGETS` around
+`1%/50%` — proof an HPA owns this Deployment, and *why* it wants 3 (utilisation far below target).
+
+The **HPA**. On its next ~15s cycle it read the low utilisation, computed `desired = 3`, saw the
+Deployment sitting at 8, and *patched it back to its own answer*. Your `kubectl scale` and the HPA are
+two writers fighting over `spec.replicas` — and the HPA, running forever, **always wins.**
 
 **The fix is never to re-run `kubectl scale`.** Change what the controller *wants*, or remove it:
 ```bash

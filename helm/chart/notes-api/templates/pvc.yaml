@@ -1,0 +1,12 @@
+# The the Storage lab PersistentVolumeClaim — templated size + storageClass. Same WaitForFirstConsumer
+# behaviour: it stays Pending until a Pod that mounts it is scheduled. That's correct.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: notes-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: {{ .Values.persistence.storageClass }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.size }}

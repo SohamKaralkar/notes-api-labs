@@ -1,0 +1,578 @@
+<!doctype html>
+<!--
+  an earlier lab · Helm — diagrams. Self-contained, offline (no CDN, no external fonts/scripts/images).
+  Number chips up top, or ← / → (↑ / ↓) arrow keys; theme toggle top-right, persists to localStorage('l16-theme').
+  Analogy throughout: a chart is a FILL-IN-THE-BLANK FORM.
+    templates/ = the form with blank holes · values.yaml = the answers · helm = the merge machine
+    a release = one filed copy · upgrade = re-file with a new answer · rollback = pull an old filed copy.
+  Accents:  templates / chart = BLUE (--tpl) · values / knobs = TEAL (--val)
+            release / install / upgrade = GREEN (--rel) · the break / wrong key = CORAL (--danger).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>an earlier lab · Helm</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Ctext%20y='.9em'%20font-size='88'%3E%F0%9F%93%A6%3C/text%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem('l16-theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<style>
+  /* ============================ TOKENS ============================ */
+  :root{
+    --paper:#eef1f4; --surface:#ffffff; --surface-2:#f5f8fa; --sunken:#eaeef2;
+    --ink:#172029; --ink-2:#3d4a57; --muted:#65727f; --faint:#8b97a3;
+    --hair:#dbe1e8; --hair-2:#c6cfd9;
+
+    --tpl:#3f6fd0;    --tpl-tint:#e9eefb; --tpl-line:#c9d6f3; --tpl-ink:#3157ab;  /* templates / chart / the form — blue (primary) */
+    --val:#0f9e9e;    --val-tint:#e6f4f4; --val-line:#bfe4e4; --val-ink:#0b7c7c;  /* values / knobs / the answers — teal */
+    --rel:#2a9d63;    --rel-tint:#e5f4ec; --rel-line:#bde3cd; --rel-ink:#1e7b4c;  /* release / install / upgrade / filed copy — green */
+    --danger:#e0474c; --danger-tint:#fdecec; --danger-line:#f6cccd; --danger-ink:#c1343a; /* the break · wrong key · drift — coral */
+
+    --shadow: 0 1px 2px rgba(20,30,42,.05), 0 10px 26px -14px rgba(20,30,42,.22);
+    --shadow-lg: 0 2px 6px rgba(20,30,42,.07), 0 26px 54px -24px rgba(20,30,42,.30);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+    --paper:#0d141d; --surface:#141d28; --surface-2:#18222f; --sunken:#0f1721;
+    --ink:#e6edf4; --ink-2:#b7c3cf; --muted:#8494a2; --faint:#657483;
+    --hair:#253243; --hair-2:#324256;
+    --tpl:#7aa6ff;    --tpl-tint:#131f38; --tpl-line:#294067; --tpl-ink:#a6c4ff;
+    --val:#34d3cb;    --val-tint:#0e2a2a; --val-line:#1d4a49; --val-ink:#61e0d8;
+    --rel:#48c98a;    --rel-tint:#0e2418; --rel-line:#1d4a32; --rel-ink:#71dba5;
+    --danger:#ff6b6f; --danger-tint:#301416; --danger-line:#5a2528; --danger-ink:#ff9497;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 30px -16px rgba(0,0,0,.6);
+    --shadow-lg: 0 2px 8px rgba(0,0,0,.35), 0 28px 60px -24px rgba(0,0,0,.7);
+  }}
+  :root[data-theme="dark"]{
+    --paper:#0d141d; --surface:#141d28; --surface-2:#18222f; --sunken:#0f1721;
+    --ink:#e6edf4; --ink-2:#b7c3cf; --muted:#8494a2; --faint:#657483;
+    --hair:#253243; --hair-2:#324256;
+    --tpl:#7aa6ff;    --tpl-tint:#131f38; --tpl-line:#294067; --tpl-ink:#a6c4ff;
+    --val:#34d3cb;    --val-tint:#0e2a2a; --val-line:#1d4a49; --val-ink:#61e0d8;
+    --rel:#48c98a;    --rel-tint:#0e2418; --rel-line:#1d4a32; --rel-ink:#71dba5;
+    --danger:#ff6b6f; --danger-tint:#301416; --danger-line:#5a2528; --danger-ink:#ff9497;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 30px -16px rgba(0,0,0,.6);
+    --shadow-lg: 0 2px 8px rgba(0,0,0,.35), 0 28px 60px -24px rgba(0,0,0,.7);
+  }
+
+  /* ============================ BASE ============================ */
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth; scroll-padding-top:66px; -webkit-text-size-adjust:100%}
+  body{margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans);
+    font-size:17px; line-height:1.5; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility}
+  :focus-visible{outline:2.5px solid var(--tpl); outline-offset:3px; border-radius:4px}
+  ::selection{background:var(--tpl); color:#fff}
+  .mono{font-family:var(--mono)}
+
+  /* ============================ TOP BAR ============================ */
+  .bar{position:sticky; top:0; z-index:40; background:color-mix(in srgb,var(--paper) 88%, transparent);
+    backdrop-filter:blur(9px); border-bottom:1px solid var(--hair)}
+  .bar-in{max-width:1140px; margin:0 auto; padding:9px clamp(14px,3vw,26px); display:flex; align-items:center; gap:16px}
+  .brand{font-family:var(--mono); font-weight:650; font-size:14px; white-space:nowrap; letter-spacing:-.01em}
+  .brand .l{color:var(--tpl-ink)}
+  .idx{display:flex; gap:5px; overflow-x:auto; scrollbar-width:none; flex:1; padding:2px 0}
+  .idx::-webkit-scrollbar{display:none}
+  .idx a{flex:0 0 auto; font-family:var(--mono); font-size:13px; color:var(--muted); text-decoration:none;
+    width:30px; height:30px; display:grid; place-items:center; border-radius:9px; border:1px solid var(--hair); white-space:nowrap}
+  .idx a:hover{background:var(--surface-2); color:var(--ink); border-color:var(--hair-2)}
+  .idx a.on{background:var(--tpl-tint); color:var(--tpl-ink); border-color:var(--tpl-line)}
+  .idx a .n{opacity:.85}
+  .tbtn{flex:0 0 auto; font-family:var(--mono); font-size:12px; cursor:pointer; color:var(--ink-2);
+    background:var(--surface); border:1px solid var(--hair-2); border-radius:999px; padding:6px 11px}
+  .tbtn:hover{border-color:var(--muted); color:var(--ink)}
+
+  /* ============================ FIGURE ============================ */
+  .deck{max-width:1140px; margin:0 auto; padding:22px clamp(16px,4vw,40px) 56px}
+  .dfig{scroll-margin-top:66px; margin:26px 0; padding:clamp(20px,3vw,34px); border-radius:18px;
+    background:var(--surface); border:1px solid var(--hair); box-shadow:var(--shadow)}
+  .dfig-head{display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:4px}
+  .dfig-num{font-family:var(--mono); font-weight:700; font-size:13px; color:#fff; background:var(--ink);
+    width:26px; height:26px; border-radius:8px; display:grid; place-items:center; flex:0 0 auto}
+  .dfig h2{font-family:var(--mono); font-weight:650; font-size:clamp(17px,2.4vw,23px);
+    letter-spacing:-.015em; line-height:1.2; margin:0; text-wrap:balance}
+  .dfig-cap{color:var(--muted); font-size:14px; margin:14px 0 0; max-width:82ch; line-height:1.5}
+  .dfig-cap b{color:var(--ink-2)}
+  .dbody{margin-top:20px}
+
+  /* ---- object box ---- */
+  .obj{border:1.5px solid var(--hair-2); border-radius:12px; background:var(--surface-2); overflow:hidden; min-width:0}
+  .obj.tpl{border-color:var(--tpl-line)} .obj.val{border-color:var(--val-line)} .obj.rel{border-color:var(--rel-line)}
+  .obj-h{font-family:var(--mono); font-weight:650; font-size:13px; padding:9px 13px; border-bottom:1px solid var(--hair);
+    background:var(--surface); display:flex; gap:8px; align-items:center}
+  .obj.tpl .obj-h{color:var(--tpl-ink); background:var(--tpl-tint)}
+  .obj.val .obj-h{color:var(--val-ink); background:var(--val-tint)}
+  .obj.rel .obj-h{color:var(--rel-ink); background:var(--rel-tint)}
+  .obj-h .kind{opacity:.7; font-weight:600}
+  .kv{display:flex; gap:10px; padding:7px 13px; font-family:var(--mono); font-size:13px; border-top:1px solid var(--hair)}
+  .kv:first-of-type{border-top:0}
+  .kv .k{color:var(--muted); min-width:104px} .kv .v{color:var(--ink)}
+  .kv .v.drift{color:var(--danger-ink); font-weight:650}
+
+  /* ---- flow + arrows ---- */
+  .flow{display:flex; flex-wrap:wrap; align-items:center; gap:10px; justify-content:center}
+  .stage{flex:1 1 200px; min-width:0; display:flex; flex-direction:column; gap:9px}
+  .stage-lab{font-family:var(--mono); font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); font-weight:650}
+  .stage-sub{font-size:12px; color:var(--muted); font-style:italic}
+  .arr{flex:0 0 auto; display:flex; flex-direction:column; align-items:center; gap:4px; color:var(--muted); padding:0 2px}
+  .arr .al{font-family:var(--mono); font-size:10.5px; color:var(--muted); white-space:nowrap; background:var(--sunken); padding:2px 7px; border-radius:6px; text-align:center}
+  .arr .ag::before{content:"\27F6"; font-size:22px; line-height:1; color:var(--tpl)}
+  .arr.v{flex-direction:column; padding:4px 0}
+  .arr.v .ag::before{content:"\2193"}
+  .arr.rel .ag::before{color:var(--rel)} .arr.val .ag::before{color:var(--val)} .arr.bad .ag::before{color:var(--danger)}
+
+  /* ---- split / trio / panes ---- */
+  .split{display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:stretch}
+  .trio{display:grid; grid-template-columns:repeat(3,1fr); gap:14px}
+  .pane{border:1.5px solid var(--hair-2); border-radius:14px; padding:18px; background:var(--surface-2); display:flex; flex-direction:column; gap:11px}
+  .pane.good,.pane.rel{border-color:var(--rel-line); background:var(--rel-tint)}
+  .pane.bad{border-color:var(--danger-line); background:var(--danger-tint)}
+  .pane.tpl{border-color:var(--tpl-line); background:var(--tpl-tint)}
+  .pane.val{border-color:var(--val-line); background:var(--val-tint)}
+  .pane-h{display:flex; align-items:center; gap:9px; font-family:var(--mono); font-weight:650; font-size:15px}
+  .pane.good .pane-h,.pane.rel .pane-h{color:var(--rel-ink)} .pane.bad .pane-h{color:var(--danger-ink)}
+  .pane.tpl .pane-h{color:var(--tpl-ink)} .pane.val .pane-h{color:var(--val-ink)}
+  .pane-h .mk{width:24px; height:24px; border-radius:7px; display:grid; place-items:center; font-size:14px; color:#fff; flex:0 0 auto}
+  .pane.good .mk,.pane.rel .mk{background:var(--rel)} .pane.bad .mk{background:var(--danger)}
+  .pane.tpl .mk{background:var(--tpl)} .pane.val .mk{background:var(--val)}
+  .pane ul{margin:0; padding:0; list-style:none; display:grid; gap:8px}
+  .pane li{font-size:14px; color:var(--ink-2); padding-left:17px; position:relative; line-height:1.42}
+  .pane li::before{content:""; position:absolute; left:2px; top:8px; width:6px; height:6px; border-radius:2px; background:currentColor; opacity:.5}
+  .pane .stamp{margin-top:auto; align-self:flex-start; font-family:var(--mono); font-weight:700; font-size:12.5px;
+    letter-spacing:.02em; padding:.5em .8em; border-radius:9px; border:1.5px solid}
+  .pane.good .stamp,.pane.rel .stamp{color:var(--rel-ink); border-color:var(--rel)}
+  .pane.bad .stamp{color:var(--danger-ink); border-color:var(--danger)}
+  .pane.tpl .stamp{color:var(--tpl-ink); border-color:var(--tpl)}
+  .pane.val .stamp{color:var(--val-ink); border-color:var(--val)}
+  .ana{font-size:12.5px; color:var(--muted); font-style:italic; border-top:1px dashed var(--hair-2); padding-top:9px; margin:2px 0 0}
+  .ana b{color:var(--ink-2); font-style:normal}
+
+  /* ---- reason cards (trio) ---- */
+  .reason{border:1.5px solid var(--danger-line); background:var(--surface); border-radius:12px; padding:15px}
+  .reason .rt{font-family:var(--mono); font-weight:700; font-size:13px; color:var(--danger-ink); margin-bottom:6px}
+  .reason .rd{font-size:13.5px; color:var(--ink-2); line-height:1.45}
+
+  /* ---- doc / form card (template & values as documents) ---- */
+  .doc{border:1.5px solid var(--hair-2); border-radius:12px; background:var(--surface); overflow:hidden; min-width:0; display:flex; flex-direction:column}
+  .doc.tpl{border-color:var(--tpl-line)} .doc.val{border-color:var(--val-line)} .doc.rel{border-color:var(--rel-line)}
+  .doc-h{font-family:var(--mono); font-weight:650; font-size:12.5px; padding:8px 13px; border-bottom:1px solid var(--hair);
+    background:var(--surface-2); display:flex; gap:8px; align-items:center; justify-content:space-between}
+  .doc.tpl .doc-h{color:var(--tpl-ink); background:var(--tpl-tint)}
+  .doc.val .doc-h{color:var(--val-ink); background:var(--val-tint)}
+  .doc.rel .doc-h{color:var(--rel-ink); background:var(--rel-tint)}
+  .doc-h .tag{font-weight:600; opacity:.7; font-size:11px}
+  .doc pre{margin:0; padding:12px 14px; font-family:var(--mono); font-size:12.5px; line-height:1.7; color:var(--ink-2);
+    overflow-x:auto; white-space:pre; tab-size:2}
+  .doc pre .c{color:var(--faint)}
+  .doc pre .k{color:var(--muted)}
+  .hole{color:var(--tpl-ink); background:var(--tpl-tint); border:1px dashed var(--tpl); border-radius:5px; padding:0 5px}
+  .fill{color:var(--val-ink); background:var(--val-tint); border:1px solid var(--val-line); border-radius:5px; padding:0 4px}
+  .set{color:var(--rel-ink); background:var(--rel-tint); border:1px solid var(--rel-line); border-radius:5px; padding:0 4px}
+
+  /* ---- reveal (transform row) ---- */
+  .reveal{display:flex; flex-wrap:wrap; align-items:center; gap:12px; justify-content:center}
+  .blob{font-family:var(--mono); font-size:clamp(13px,2vw,17px); font-weight:650; padding:14px 18px; border-radius:12px; text-align:center}
+  .blob.enc{background:var(--surface-2); border:1.5px solid var(--hair-2); color:var(--ink-2)}
+  .blob.tpl{background:var(--tpl-tint); border:1.5px solid var(--tpl-line); color:var(--tpl-ink)}
+  .blob.val{background:var(--val-tint); border:1.5px solid var(--val-line); color:var(--val-ink)}
+  .blob.rel{background:var(--rel-tint); border:1.5px solid var(--rel-line); color:var(--rel-ink)}
+  .blob.plain{background:var(--danger-tint); border:1.5px solid var(--danger-line); color:var(--danger-ink)}
+  .blob small{display:block; font-family:var(--sans); font-weight:400; font-size:12px; color:var(--muted); margin-top:6px}
+
+  /* ---- the merge machine ---- */
+  .machine{flex:0 0 auto; align-self:center; font-family:var(--mono); font-weight:700; font-size:clamp(15px,2.4vw,20px);
+    padding:16px 22px; border-radius:14px; text-align:center; color:#fff; background:var(--tpl);
+    box-shadow:var(--shadow); line-height:1.25}
+  .machine small{display:block; font-family:var(--sans); font-weight:500; font-size:12px; opacity:.9; margin-top:5px}
+
+  /* ---- revisions (filed copies) ---- */
+  .revrow{display:flex; flex-wrap:wrap; align-items:stretch; gap:8px; justify-content:center}
+  .rev{flex:0 0 auto; min-width:118px; border:1.5px solid var(--rel-line); background:var(--rel-tint); border-radius:12px;
+    padding:11px 13px; text-align:center; position:relative}
+  .rev .rn{font-family:var(--mono); font-weight:700; font-size:11.5px; color:var(--rel-ink); display:block; margin-bottom:5px; letter-spacing:.02em}
+  .rev .rc{font-family:var(--mono); font-size:12px; color:var(--ink-2); line-height:1.4}
+  .rev.old{opacity:.72; border-style:dashed; background:var(--surface-2)}
+  .rev.now{box-shadow:0 0 0 2px var(--rel)}
+  .rev.broken{border-color:var(--danger-line); background:var(--danger-tint)}
+  .rev.broken .rn{color:var(--danger-ink)}
+  .rev .badge{position:absolute; top:-9px; left:50%; transform:translateX(-50%); font-family:var(--mono); font-weight:700;
+    font-size:9.5px; letter-spacing:.04em; padding:2px 7px; border-radius:6px; white-space:nowrap; color:#fff; background:var(--rel)}
+  .rev.broken .badge{background:var(--danger)}
+
+  /* ---- steps ---- */
+  .steps{display:grid; gap:11px}
+  .stp{display:grid; grid-template-columns:30px 1fr; gap:13px; align-items:start}
+  .stp .sn{font-family:var(--mono); font-weight:700; font-size:12px; width:30px; height:30px; border-radius:9px;
+    display:grid; place-items:center; background:var(--surface-2); border:1.5px solid var(--hair-2); color:var(--muted)}
+  .stp.warn .sn{border-color:var(--danger); color:var(--danger-ink); background:var(--danger-tint)}
+  .stp.fix .sn{border-color:var(--rel); color:var(--rel-ink); background:var(--rel-tint)}
+  .stp .body{padding-top:3px}
+  .stp .cmd{font-family:var(--mono); font-size:13px; color:var(--ink); background:var(--sunken); border:1px solid var(--hair);
+    border-radius:8px; padding:5px 9px; display:inline-block; margin-bottom:5px; max-width:100%; overflow-x:auto}
+  .stp .res{font-size:14px; color:var(--ink-2); line-height:1.5}
+  .stp .res .bad{color:var(--danger-ink); font-weight:650; font-family:var(--mono)}
+  .stp .res .good{color:var(--rel-ink); font-weight:650; font-family:var(--mono)}
+  .verdict{margin-top:6px; padding:13px 15px; border-radius:11px; background:var(--ink); color:var(--paper); font-size:14.5px; line-height:1.5}
+  .verdict b{color:var(--tpl)}
+  .verdict.bad b{color:var(--danger)}
+
+  /* ---- alert / note ---- */
+  .alert{margin-top:16px; padding:14px 16px; border-radius:12px; border-left:4px solid var(--danger); background:var(--danger-tint); color:var(--ink); font-size:14.5px; line-height:1.5}
+  .alert b{color:var(--danger-ink)}
+  .note{margin-top:16px; padding:14px 16px; border-radius:12px; border-left:4px solid var(--tpl); background:var(--tpl-tint); color:var(--ink); font-size:14.5px; line-height:1.5}
+  .note b{color:var(--tpl-ink)}
+  .subtle{margin-top:12px; font-size:13px; color:var(--muted); line-height:1.5}
+  .subtle code, .subtle .mono{font-family:var(--mono); color:var(--ink-2)}
+
+  /* ---- summary table + cold quote ---- */
+  .tw{overflow-x:auto; border:1px solid var(--hair-2); border-radius:13px}
+  table.sum{border-collapse:collapse; width:100%; min-width:560px; font-size:14.5px}
+  table.sum th,table.sum td{text-align:left; padding:12px 15px; border-bottom:1px solid var(--hair); vertical-align:top}
+  table.sum thead th{font-family:var(--mono); font-size:11px; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); background:var(--surface-2)}
+  table.sum tbody tr:last-child td{border-bottom:0}
+  table.sum td:first-child{font-family:var(--mono); font-weight:650; color:var(--tpl-ink); white-space:nowrap}
+  .cold{margin-top:16px; padding:20px 22px; border-radius:14px; background:var(--ink); color:var(--paper); box-shadow:var(--shadow)}
+  .cold .cl{font-family:var(--mono); font-size:11px; letter-spacing:.13em; text-transform:uppercase; opacity:.55; margin-bottom:8px}
+  .cold .cq{font-size:clamp(15px,2.3vw,18px); line-height:1.55}
+  .cold .cq b{color:var(--tpl)}
+
+  /* ============================ RESPONSIVE / MOTION / PRINT ============================ */
+  @media (max-width:640px){
+    .split,.trio{grid-template-columns:1fr}
+    .flow{flex-direction:column; align-items:stretch}
+    .arr{flex-direction:row; justify-content:center; padding:2px 0}
+    .arr .ag::before{content:"\2193"}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important; scroll-behavior:auto!important}}
+  @media print{
+    .bar{display:none} html{scroll-padding-top:0}
+    body{background:#fff; color:#000; font-size:11pt}
+    .dfig{break-inside:avoid; box-shadow:none; border:1px solid #bbb; page-break-inside:avoid}
+    .cold,.verdict,.machine{-webkit-print-color-adjust:exact; print-color-adjust:exact}
+  }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="bar-in">
+    <span class="brand">an earlier lab · <span class="l">Helm</span></span>
+    <nav class="idx" id="idx" aria-label="Jump to diagram">
+      <a href="#d1" title="The pain — one manifest hand-edited across 7 lectures"><span class="n">1</span></a>
+      <a href="#d2" title="A chart = a fill-in-the-blank form + the answers"><span class="n">2</span></a>
+      <a href="#d3" title="helm install = render + apply, no magic"><span class="n">3</span></a>
+      <a href="#d4" title="Upgrade builds a versioned history"><span class="n">4</span></a>
+      <a href="#d5" title="One chart, two environments"><span class="n">5</span></a>
+      <a href="#d6" title="Rollback re-files an old copy — as a NEW revision"><span class="n">6</span></a>
+      <a href="#d7" title="The break — a --set key the form has no field for"><span class="n">7</span></a>
+    </nav>
+    <button class="tbtn" id="tbtn" aria-label="Toggle theme"><span id="tico">◐</span> <span id="ttxt">Theme</span></button>
+  </div>
+</div>
+
+<div class="deck">
+
+  <!-- 1 · THE PAIN -->
+  <figure class="dfig" id="d1">
+    <div class="dfig-head"><span class="dfig-num">1</span><h2>The same manifest, hand-edited forever</h2></div>
+    <div class="dbody">
+      <div class="obj" style="max-width:560px; margin:0 auto">
+        <div class="obj-h"><span class="kind">Deployment</span> notes-api.yaml &nbsp;— ~40 lines, unchanged since an earlier lab</div>
+        <div class="kv"><span class="k">replicas</span><span class="v">2</span></div>
+        <div class="kv"><span class="k">image</span><span class="v">notes-api:<b style="color:var(--danger-ink)">0.6.0</b> &nbsp;← the one line that moves</span></div>
+        <div class="kv"><span class="k">ingress host</span><span class="v">notes.localhost</span></div>
+      </div>
+      <div class="reveal" style="margin-top:16px">
+        <div class="blob enc">0.1.0<small>an earlier lab</small></div>
+        <div class="arr"><span class="al">edit + apply</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob enc">0.2.0</div>
+        <div class="arr"><span class="al">edit + apply</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob enc">…</div>
+        <div class="arr"><span class="al">edit + apply</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob plain">0.6.0<small>the CI lab · 6th time</small></div>
+      </div>
+      <p class="ana" style="text-align:center; border:0; margin-top:12px">six lectures, the <b>same 40 lines</b> re-opened and re-saved — only the tag ever changed</p>
+      <div class="trio" style="margin-top:8px">
+        <div class="obj val">
+          <div class="obj-h"><span class="kind">copy</span> notes-dev.yaml</div>
+          <div class="kv"><span class="k">replicas</span><span class="v">1</span></div>
+          <div class="kv"><span class="k">image</span><span class="v">…:0.6.0</span></div>
+          <div class="kv"><span class="k">host</span><span class="v">notes.localhost</span></div>
+        </div>
+        <div class="obj">
+          <div class="obj-h"><span class="kind">copy</span> notes-staging.yaml</div>
+          <div class="kv"><span class="k">replicas</span><span class="v">2</span></div>
+          <div class="kv"><span class="k">image</span><span class="v drift">…:0.5.0 ✗</span></div>
+          <div class="kv"><span class="k">host</span><span class="v">notes.stg.localhost</span></div>
+        </div>
+        <div class="obj">
+          <div class="obj-h"><span class="kind">copy</span> notes-prod.yaml</div>
+          <div class="kv"><span class="k">replicas</span><span class="v">4</span></div>
+          <div class="kv"><span class="k">image</span><span class="v drift">…:0.4.0 ✗</span></div>
+          <div class="kv"><span class="k">host</span><span class="v">notes.prod.localhost</span></div>
+        </div>
+      </div>
+      <div class="alert"><b>Three copies, three ways to drift.</b> Nobody remembers whether staging got the security patch; prod is two tags behind and no diff will ever tell you cleanly, because the files differ on purpose <em>and</em> by accident at the same time.</div>
+      <p class="dfig-cap">One app across six versions and three environments = <b>eighteen hand-edits of the same file</b>. Copy-paste-and-edit doesn't scale: every copy is a place for a typo to hide, and every environment silently drifts from the others. The question of the lecture: <b>what if the file that changed and the thing that changed lived apart?</b></p>
+    </div>
+  </figure>
+
+  <!-- 2 · A CHART = FORM + ANSWERS + VERSION -->
+  <figure class="dfig" id="d2">
+    <div class="dfig-head"><span class="dfig-num">2</span><h2>A chart is a fill-in-the-blank form + the answers</h2></div>
+    <div class="dbody">
+      <div class="split">
+        <div class="doc tpl">
+          <div class="doc-h"><span>templates/deployment.yaml</span><span class="tag">THE FORM · blanks</span></div>
+<pre><span class="k">spec:</span>
+  replicas: <span class="hole">{{ .Values.replicaCount }}</span>
+  template:
+    spec:
+      containers:
+      - <span class="k">name:</span> notes-api
+        <span class="k">image:</span> notes-api:<span class="hole">{{ .Values.image.tag }}</span></pre>
+        </div>
+        <div class="doc val">
+          <div class="doc-h"><span>values.yaml</span><span class="tag">THE ANSWERS</span></div>
+<pre><span class="k">replicaCount:</span> <span class="fill">2</span>
+<span class="k">image:</span>
+  <span class="k">tag:</span> <span class="fill">"0.6.0"</span>
+<span class="k">ingress:</span>
+  <span class="k">host:</span> <span class="fill">notes.localhost</span></pre>
+        </div>
+      </div>
+      <div class="reveal" style="margin-top:16px">
+        <div class="blob tpl"><span class="hole">{{ .Values.replicaCount }}</span><small>a blank in the form</small></div>
+        <div class="arr val"><span class="al">answer fills it</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob val">2<small>from values.yaml</small></div>
+        <div class="arr"><span class="al">renders to</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob rel">replicas: 2<small>real Kubernetes YAML</small></div>
+      </div>
+      <div class="note"><b>Plus one thing more: a version.</b> <span class="mono">Chart.yaml</span> stamps a <span class="mono">version:</span> on the whole bundle — <span class="mono">templates/ + default values + a name + a semver</span> together <em>are</em> the chart. Bump a template, bump the chart version; the two never drift apart again.</div>
+      <p class="dfig-cap">The form and the answers now live in <b>separate files</b>. <span class="mono">templates/</span> holds the shape with <span class="hole">{{ }}</span> holes — written once; <span class="mono">values.yaml</span> holds the answers — the only thing you ever touch. Nothing in the form repeats per-environment; nothing in the answers knows about YAML indentation. <b>That separation is the whole idea of Helm.</b></p>
+    </div>
+  </figure>
+
+  <!-- 3 · HELM INSTALL = RENDER + APPLY -->
+  <figure class="dfig" id="d3">
+    <div class="dfig-head"><span class="dfig-num">3</span><h2><span class="mono" style="font-size:.85em">helm install</span> = render, then apply — no magic</h2></div>
+    <div class="dbody">
+      <div class="flow">
+        <div class="stage">
+          <div class="stage-lab">inputs</div>
+          <div class="obj val"><div class="obj-h"><span class="kind">answers</span> values.yaml</div><div class="kv"><span class="k">replicaCount</span><span class="v">2</span></div></div>
+          <div class="obj tpl" style="margin-top:8px"><div class="obj-h"><span class="kind">form</span> templates/</div><div class="kv"><span class="k">holes</span><span class="v">{{ .Values… }}</span></div></div>
+        </div>
+        <div class="arr"><span class="al">feeds both into</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="stage" style="flex:0 1 auto">
+          <div class="stage-lab">the machine</div>
+          <div class="machine">helm ⚙<small>merge form + answers</small></div>
+          <div class="stage-sub">a mail-merge, nothing more</div>
+        </div>
+        <div class="arr"><span class="al">emits plain</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="stage">
+          <div class="stage-lab">rendered output</div>
+          <div class="obj"><div class="obj-h"><span class="kind">Deployment</span> notes-api</div><div class="kv"><span class="k">replicas</span><span class="v">2</span></div><div class="kv"><span class="k">image</span><span class="v">…:0.6.0</span></div></div>
+          <div class="stage-sub">ordinary Kubernetes YAML</div>
+        </div>
+        <div class="arr rel"><span class="al">kubectl apply</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="stage" style="flex:1 1 170px">
+          <div class="stage-lab">the cluster</div>
+          <div class="obj rel"><div class="obj-h"><span class="kind">Release</span> notes-api</div><div class="kv"><span class="k">revision</span><span class="v">1</span></div><div class="kv"><span class="k">status</span><span class="v">deployed</span></div></div>
+          <div class="stage-sub">a filed copy, revision 1</div>
+        </div>
+      </div>
+      <div class="note"><b><span class="mono">helm template ./chart</span> stops at the third box.</b> It renders the form with the answers and prints the Kubernetes YAML to your terminal — <b>zero cluster contact</b>, nothing installed. Piping that into <span class="mono">kubectl apply -f -</span> would do by hand exactly what <span class="mono">helm install</span> does for you. <span class="mono">--dry-run</span> is the same render, server-validated.</div>
+      <p class="dfig-cap">There is no server-side magic. <span class="mono">helm install</span> renders the templates against the values <b>on your laptop</b>, then applies the result — the same objects an earlier lab–the CI lab created, now stamped as a named <b>Release at revision 1</b>. Helm's only new idea is that it <em>remembers</em> what it applied. Believe this box and Helm stops being mysterious.</p>
+    </div>
+  </figure>
+
+  <!-- 4 · UPGRADE = VERSIONED HISTORY -->
+  <figure class="dfig" id="d4">
+    <div class="dfig-head"><span class="dfig-num">4</span><h2>Each upgrade files a new copy — a versioned history</h2></div>
+    <div class="dbody">
+      <div class="revrow">
+        <div class="rev old"><span class="rn">revision 1</span><span class="rc">tag 0.4.0<br>replicas 2</span></div>
+        <div class="arr rel"><span class="al">helm upgrade</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="rev old"><span class="rn">revision 2</span><span class="rc">tag 0.5.0<br>replicas 2</span></div>
+        <div class="arr rel"><span class="al">helm upgrade</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="rev now"><span class="badge">DEPLOYED</span><span class="rn">revision 3</span><span class="rc">tag 0.6.0<br>replicas 2</span></div>
+      </div>
+      <div class="split" style="margin-top:18px">
+        <div class="pane rel">
+          <div class="pane-h"><span class="mk">⧉</span> every upgrade appends</div>
+          <ul>
+            <li><span class="mono">helm upgrade notes-api ./chart --set image.tag=0.6.0</span></li>
+            <li>Helm renders the new answers, applies the diff, and <b>files a fresh revision</b> — old ones stay on record</li>
+            <li><span class="mono">helm history notes-api</span> lists all three, with timestamps and the change</li>
+          </ul>
+          <span class="stamp">append, never overwrite</span>
+        </div>
+        <div class="pane tpl">
+          <div class="pane-h"><span class="mk">↻</span> the Pods roll, exactly like the Rolling-updates lab</div>
+          <ul>
+            <li>upgrading the image edits the Deployment's Pod template</li>
+            <li>the Deployment controller does a <b>rolling update</b> — new Pods up, old Pods drained, readiness-gated (the Probes lab)</li>
+            <li>Helm didn't invent rollout; it just changed one field and let an earlier lab/the Rolling-updates lab do the work</li>
+          </ul>
+          <span class="stamp">same rollout you already know</span>
+        </div>
+      </div>
+      <p class="dfig-cap">An <b>upgrade</b> is re-filing the form with a new answer. The cluster ends up in the new state <em>and</em> keeps a numbered record of every state it was ever in — a filing cabinet, not an overwrite. And the rollout underneath is nothing new: change the image, the Deployment rolls Pods the way it did in the rolling-updates lab. <b>New superpower on top: the history that lets you undo it.</b></p>
+    </div>
+  </figure>
+
+  <!-- 5 · ONE CHART, TWO ENVIRONMENTS -->
+  <figure class="dfig" id="d5">
+    <div class="dfig-head"><span class="dfig-num">5</span><h2>One chart, two environments — one source of truth</h2></div>
+    <div class="dbody">
+      <div class="obj tpl" style="max-width:520px; margin:0 auto">
+        <div class="obj-h"><span class="kind">templates/</span> one form, written once</div>
+        <div class="kv"><span class="k">replicas</span><span class="v">{{ .Values.replicaCount }}</span></div>
+        <div class="kv"><span class="k">host</span><span class="v">{{ .Values.ingress.host }}</span></div>
+        <div class="kv"><span class="k">log level</span><span class="v">{{ .Values.logLevel }}</span></div>
+      </div>
+      <div class="arr v"><span class="al">the same form, fed two different answer sheets</span><span class="ag" aria-hidden="true"></span></div>
+      <div class="split">
+        <div class="pane val">
+          <div class="pane-h"><span class="mk">◧</span> values.yaml &nbsp;— dev</div>
+          <div class="doc val">
+            <div class="doc-h"><span>values.yaml</span><span class="tag">-f default</span></div>
+<pre><span class="k">replicaCount:</span> <span class="fill">2</span>
+<span class="k">ingress:</span>
+  <span class="k">host:</span> <span class="fill">notes.localhost</span>
+<span class="k">logLevel:</span> <span class="fill">info</span></pre>
+          </div>
+          <span class="stamp">helm install notes-api ./chart</span>
+        </div>
+        <div class="pane rel">
+          <div class="pane-h"><span class="mk">◨</span> values-prod.yaml &nbsp;— prod</div>
+          <div class="doc rel">
+            <div class="doc-h"><span>values-prod.yaml</span><span class="tag">-f override</span></div>
+<pre><span class="k">replicaCount:</span> <span class="set">4</span>
+<span class="k">ingress:</span>
+  <span class="k">host:</span> <span class="set">notes.prod.localhost</span>
+<span class="k">logLevel:</span> <span class="set">warn</span></pre>
+          </div>
+          <span class="stamp">helm install … -f values-prod.yaml</span>
+        </div>
+      </div>
+      <p class="dfig-cap">The drifting copies from figure 1 collapse into <b>one templates/ and two small answer sheets</b>. Same form both times; only the answers differ — 2 vs 4 replicas, <span class="mono">notes.localhost</span> vs <span class="mono">notes.prod.localhost</span>, <span class="mono">info</span> vs <span class="mono">warn</span>. Fix a bug in the form and <b>both environments get the fix</b> at their next upgrade. No copy-pasted YAML, and the only diff between environments is the diff you meant to write.</p>
+    </div>
+  </figure>
+
+  <!-- 6 · ROLLBACK -->
+  <figure class="dfig" id="d6">
+    <div class="dfig-head"><span class="dfig-num">6</span><h2>Rollback pulls an old copy — as a <em>new</em> revision</h2></div>
+    <div class="dbody">
+      <div class="revrow">
+        <div class="rev old"><span class="rn">revision 1</span><span class="rc">0.4.0</span></div>
+        <div class="arr rel"><span class="ag" aria-hidden="true"></span></div>
+        <div class="rev old"><span class="rn">revision 2</span><span class="rc">0.5.0 · good</span></div>
+        <div class="arr rel"><span class="ag" aria-hidden="true"></span></div>
+        <div class="rev broken"><span class="rn">revision 3</span><span class="rc">0.6.0 · crashes</span></div>
+        <div class="arr bad"><span class="al">helm rollback notes-api 2</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="rev now"><span class="badge">DEPLOYED</span><span class="rn">revision 4</span><span class="rc">= copy of rev 2<br>0.5.0 · good</span></div>
+      </div>
+      <div class="steps" style="margin-top:18px">
+        <div class="stp warn">
+          <div class="sn">1</div>
+          <div class="body"><span class="cmd">helm history notes-api</span><div class="res">revision <span class="bad">3</span> is <span class="mono">deployed</span> but the new Pods <span class="bad">CrashLoop</span>. You want the known-good <span class="mono">0.5.0</span> back — <em>now</em>.</div></div>
+        </div>
+        <div class="stp fix">
+          <div class="sn">2</div>
+          <div class="body"><span class="cmd">helm rollback notes-api 2</span><div class="res">Helm re-renders <b>revision 2's</b> stored answers and applies them — Pods roll back to <span class="good">0.5.0</span>. One command, no hunting for the old YAML.</div></div>
+        </div>
+        <div class="stp">
+          <div class="sn">?</div>
+          <div class="body"><div class="verdict">The rollback did <b>not</b> delete revision 3. It filed the old content as a brand-new <b>revision 4</b>. The cabinet only ever grows — <span class="mono">helm history</span> now shows 1, 2, 3, <b>and</b> 4. Rollback is just an upgrade whose answers happen to come from the past.</div></div>
+        </div>
+        <div class="stp fix">
+          <div class="sn">✓</div>
+          <div class="body"><span class="cmd">helm history notes-api</span><div class="res">four rows, revision <span class="good">4</span> DEPLOYED, described <span class="mono">"Rollback to 2"</span>. Nothing lost; you could still roll forward to 3 to debug it.</div></div>
+        </div>
+      </div>
+      <p class="dfig-cap">Rollback re-files a previous copy of the form — and, crucially, it does so by <b>appending, not deleting</b>. Going back to revision 2 creates revision 4 whose contents equal revision 2; the history stays complete and auditable. That append-only cabinet is what makes "undo the last deploy" a single, safe, reversible command instead of a scramble through git for the manifest you shipped last Tuesday.</p>
+    </div>
+  </figure>
+
+  <!-- 7 · THE BREAK -->
+  <figure class="dfig" id="d7">
+    <div class="dfig-head"><span class="dfig-num">★</span><h2>The break: a <span class="mono" style="font-size:.8em">--set</span> key the form has no field for</h2></div>
+    <div class="dbody">
+      <div class="steps">
+        <div class="stp warn">
+          <div class="sn">1</div>
+          <div class="body"><span class="cmd">helm upgrade notes-api ./chart --set replicas=5</span><div class="res">Helm prints <span class="mono">Release "notes-api" has been upgraded. REVISION: 4</span>. <b>No error, no warning.</b> Looks like a clean deploy.</div></div>
+        </div>
+        <div class="stp warn">
+          <div class="sn">2</div>
+          <div class="body"><span class="cmd">kubectl get deploy notes-api</span><div class="res">still <span class="bad">2/2</span>. You asked for five and got two — and nothing anywhere complained. <b>Why?</b></div></div>
+        </div>
+        <div class="stp">
+          <div class="sn">?</div>
+          <div class="body"><div class="verdict bad">The form has a blank called <b>replicaCount</b>. You wrote your answer next to <b>replicas</b> — a label the form doesn't have. Helm happily stored <span class="mono">.Values.replicas = 5</span>, but <b>no template ever reads that key</b>, so it sits in the margin, unread. The real blank, <span class="mono">.Values.replicaCount</span>, was never touched → it kept its default of <b>2</b>.</div></div>
+        </div>
+        <div class="stp fix">
+          <div class="sn">✓</div>
+          <div class="body"><span class="cmd">helm upgrade notes-api ./chart --set replicaCount=5</span><div class="res">now the answer lands in the real blank → <span class="good">5/5</span>. Same command shape, one correct key.</div></div>
+        </div>
+      </div>
+      <div class="reveal" style="margin-top:18px">
+        <div class="blob plain">--set <b>replicas</b>=5<small>no field named "replicas"</small></div>
+        <div class="arr bad"><span class="al">lands in a margin</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob enc">.Values.replicas<small>stored · unread by any template</small></div>
+        <div class="arr bad"><span class="al">template still reads replicaCount → default</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob plain">still 2 Pods<small>silent · no error</small></div>
+      </div>
+      <div class="reveal" style="margin-top:12px">
+        <div class="blob val">--set <b>replicaCount</b>=5<small>the real blank</small></div>
+        <div class="arr rel"><span class="al">fills the field</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob rel">replicas: 5<small>rendered</small></div>
+        <div class="arr rel"><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob rel">5 Pods ✓<small>what you meant</small></div>
+      </div>
+      <div class="alert"><b>Helm never checks that your key exists.</b> An unused value is not an error — it's just a note in a margin no template reads. The only defence is to <b>look at the rendered YAML before you ship</b>: <span class="mono">helm template ./chart --set replicaCount=5</span> or <span class="mono">helm upgrade … --dry-run</span>, then read the <span class="mono">replicas:</span> line with your own eyes. A green "upgraded" is proof Helm ran, <b>not</b> proof it did what you meant.</div>
+      <p class="dfig-cap">This is the Helm footgun that separates a demo from production: a typo'd key fails <b>silently</b>, because Helm's job is to fill blanks, not to grade your answer sheet. <b>Render it, read it, then ship it</b> — the same discipline behind every safe deploy in this course.</p>
+    </div>
+  </figure>
+
+</div>
+
+<script>
+  /* theme toggle — persists to localStorage('l16-theme') */
+  (function(){
+    var root=document.documentElement, b=document.getElementById('tbtn'),
+        i=document.getElementById('tico'), x=document.getElementById('ttxt');
+    function cur(){var s=root.getAttribute('data-theme'); return s?s:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}
+    function paint(){var d=cur()==='dark'; i.textContent=d?'☾':'☀'; x.textContent=d?'Dark':'Light';}
+    b.addEventListener('click',function(){var n=cur()==='dark'?'light':'dark'; root.setAttribute('data-theme',n); try{localStorage.setItem('l16-theme',n);}catch(e){} paint();});
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change',paint); paint();
+  })();
+
+  /* index highlight + arrow-key nav between figures */
+  (function(){
+    var figs=[].slice.call(document.querySelectorAll('.dfig'));
+    var links={}; document.querySelectorAll('.idx a').forEach(function(a){links[a.getAttribute('href').slice(1)]=a;});
+    var nav=document.getElementById('idx');
+    if('IntersectionObserver' in window){
+      var vis=new Set();
+      var io=new IntersectionObserver(function(es){
+        es.forEach(function(e){ if(e.isIntersecting) vis.add(e.target.id); else vis.delete(e.target.id); });
+        for(var k=0;k<figs.length;k++){ var id=figs[k].id;
+          if(vis.has(id)){
+            Object.keys(links).forEach(function(x){links[x].classList.toggle('on',x===id);});
+            var a=links[id]; if(nav&&a){ nav.scrollTo({left:a.offsetLeft-nav.clientWidth/2+a.offsetWidth/2, behavior:'smooth'}); }
+            break; } }
+      },{rootMargin:'-15% 0px -70% 0px'});
+      figs.forEach(function(f){io.observe(f);});
+    }
+    function curIndex(){ var y=window.scrollY+90, best=0; for(var k=0;k<figs.length;k++){ if(figs[k].offsetTop<=y) best=k; } return best; }
+    document.addEventListener('keydown',function(e){
+      if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if(e.key==='ArrowRight'||e.key==='ArrowDown'){ e.preventDefault(); var n=Math.min(figs.length-1,curIndex()+1); window.scrollTo({top:figs[n].offsetTop-66, behavior:'smooth'});}
+      else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){ e.preventDefault(); var p=Math.max(0,curIndex()-1); window.scrollTo({top:figs[p].offsetTop-66, behavior:'smooth'});}
+    });
+  })();
+</script>
+</body>
+</html>

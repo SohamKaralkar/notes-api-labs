@@ -43,9 +43,11 @@ is `True`, and the controller never removes an old Pod until a new one reports `
 
 ## Step 1 — put the app on the cluster (3 replicas, at `0.5.0`)
 
+Everything in this lecture lives in the `notes-api` namespace — set it once so you never type `-n`:
+
 ```bash
-kubectl config set-context --current --namespace=notes-api   # so you don't type -n every time
 kubectl create namespace notes-api 2>/dev/null || true
+kubectl config set-context --current --namespace=notes-api
 
 kubectl apply -f manifests/00-config.yaml -f manifests/05-pvc.yaml
 kubectl apply -f manifests/10-notes-api.yaml -f manifests/20-ingress.yaml
@@ -57,10 +59,10 @@ kubectl rollout status deploy/notes-api --timeout=120s
 deployment "notes-api" successfully rolled out
 ```
 
-Now confirm rolling has room to mean something, and read the starting version:
+Now confirm rolling has room to mean something, and read the starting version through the front door:
 
 ```bash
-kubectl get deploy notes-api -o jsonpath='{.spec.replicas}'
+kubectl get deploy notes-api -o "jsonpath={.spec.replicas}"
 curl -s -H 'Host: notes.localhost' http://localhost:8080/version
 ```
 **You should see:**
@@ -68,10 +70,14 @@ curl -s -H 'Host: notes.localhost' http://localhost:8080/version
 3
 0.5.0
 ```
+*(`jsonpath` prints no trailing newline, so the `3` and your next line may run together. And if the
+curl 404s for a second or two, run it again — the ingress controller takes a moment to load the
+rule.)*
 
 **What just happened:** you deployed the app with **3 replicas** (you can't roll a single tyre
-"gradually"). The `/version` endpoint returns the version baked into the running image — so when the
-image changes, this string changes. That's the trick that makes a roll *visible*.
+"gradually" — that's what makes a roll mean something). The `/version` endpoint returns the version
+baked into the running image, so when the image changes, this string changes. That's the trick that
+makes a roll *visible*.
 
 ---
 
@@ -83,26 +89,31 @@ Open a **second terminal** and hammer `/version` so you *see* the crossover, not
 while true; do curl -s -H 'Host: notes.localhost' http://localhost:8080/version; sleep 0.5; done
 ```
 
-Back in your first terminal, do the deploy and then wait for it to finish:
+Back in your first terminal, do the deploy and then wait for it to land:
 
 ```bash
 kubectl set image deploy/notes-api web=ghcr.io/sohamkaralkar/notes-api:0.6.0
 kubectl rollout status deploy/notes-api --timeout=120s
+curl -s -H 'Host: notes.localhost' http://localhost:8080/version
 ```
 
 **You should see:**
 ```
 deployment.apps/notes-api image updated
 deployment "notes-api" successfully rolled out
+0.6.0
 ```
 
 Watch the loop terminal: it prints `0.5.0`, then a **brief mix** of `0.5.0` and `0.6.0` as the
 Service round-robins across both versions, then settles on `0.6.0`. Stop the loop with `Ctrl-C`.
 
+> **`web` is the container name, not the Deployment name.** That's the field `kubectl set image`
+> patches — `<container>=<image>`. Get it wrong and kubectl tells you it found no container to update.
+
 **What just happened:** the new tyres came on **one at a time**, and the car never dropped below a
 full set. Note that `kubectl set image` returned *instantly* — it just wrote one field. The
-**Deployment controller** did the actual roll in the background, waiting on each new Pod's
-readiness probe before removing an old one.
+**Deployment controller** did the actual roll in the background: **overlap, confirm, then remove**,
+waiting on each new Pod's readiness probe before removing an old one.
 
 ---
 
@@ -112,7 +123,7 @@ The strategy in `10-notes-api.yaml` is `maxSurge: 1, maxUnavailable: 0` — "you
 tyre, but never fewer than 3 good tyres on the road." Measure that directly:
 
 ```bash
-kubectl get deploy notes-api -o jsonpath='{.status.readyReplicas}'
+kubectl get deploy notes-api -o "jsonpath={.status.readyReplicas}"
 ```
 **You should see:**
 ```
@@ -135,9 +146,9 @@ REVISION  CHANGE-CAUSE
 1         <none>
 2         <none>
 ```
-Revision 1 is the parked `0.5.0` rack; revision 2 is `0.6.0`, now serving. A Deployment owns
-**ReplicaSets**; a change creates a *new* one and parks the old at zero — it never edits in place.
-That parked rack is the entire trick behind rollback in the next step.
+Revision 1 is the parked `0.5.0` ReplicaSet; revision 2 is `0.6.0`, now serving. A Deployment owns
+**ReplicaSets**, not Pods — a change creates a *new* one and parks the old at zero; it never edits in
+place. **That parked rack is the entire trick behind rollback** in the next step.
 
 ---
 
@@ -151,7 +162,7 @@ kubectl set image deploy/notes-api web=ghcr.io/sohamkaralkar/notes-api:0.6.0-nop
 ```
 **You should see:** `deployment.apps/notes-api image updated` — kubectl is happy; the tag is a lie.
 
-Give it ~20 seconds, then look at the Pods and the still-live version:
+Give it a few seconds to try the pull, then look at the Pods and the still-live version:
 ```bash
 kubectl get pods -l app=notes-api
 curl -s -H 'Host: notes.localhost' http://localhost:8080/version
@@ -172,20 +183,19 @@ The controller surged **one** new Pod (`maxSurge: 1`). Its image can't be pulled
 never starts, so it never becomes `Ready`, so its IP never enters the endpoints. Now
 `maxUnavailable: 0` is the hero: removing **any** of the 3 good Pods would drop Ready below 3, which
 the rule forbids — so the controller **removes nothing.** The bad tyre spins loose in the mechanic's
-hand; the car keeps its four good ones on the road.
+hand; the car keeps its four good ones on the road. **Zero outage from a failed deploy.**
 
 Confirm *why* the new Pod is stuck — same muscle as every earlier failure:
 ```bash
 kubectl describe pod -l app=notes-api | tail
 ```
-**You should see** (among the events):
-```
-Failed to pull image "ghcr.io/sohamkaralkar/notes-api:0.6.0-nope": ... not found
-```
+**You should see**, among the Events, a `Failed`/`ErrImagePull` entry naming
+`ghcr.io/sohamkaralkar/notes-api:0.6.0-nope` — the registry has no such tag. (The exact wording depends on your registry.)
 
-After 60 seconds of no progress, `progressDeadlineSeconds` trips and the Deployment is marked failed,
-so `kubectl rollout status` **exits non-zero** — a CI pipeline's deploy step *fails* instead of
-reporting a green deploy that secretly never happened. It does **not** auto-rollback: *you* recover.
+> **In CI this fails loudly, which is the point.** After 60 seconds of no progress
+> `progressDeadlineSeconds` trips, the Deployment is marked failed, and `kubectl rollout status`
+> **exits non-zero** — so a pipeline's deploy step *fails* instead of reporting a green deploy that
+> secretly never happened. Kubernetes does **not** auto-rollback: **you** recover.
 
 ---
 
@@ -196,12 +206,15 @@ This is the most important command in the lecture:
 ```bash
 kubectl rollout undo deploy/notes-api
 kubectl rollout status deploy/notes-api --timeout=120s
+curl -s -H 'Host: notes.localhost' http://localhost:8080/version
 ```
 **You should see:**
 ```
 deployment.apps/notes-api rolled back
 deployment "notes-api" successfully rolled out
+0.6.0
 ```
+One command, back to a healthy 3/3 serving `0.6.0`.
 
 **What just happened:** `rollout undo` re-adopts the **previous revision's parked ReplicaSet** —
 the `0.6.0` template that already exists at zero — and runs a *normal* rolling update back to it.
@@ -217,8 +230,9 @@ default Kubernetes keeps the last 10 revisions.)
   then removes one old Pod — overlap, confirm, then remove. It's the *default* Deployment strategy.
 - `maxSurge` / `maxUnavailable` are the two knobs. `maxUnavailable: 0` = never fewer than N Ready =
   **zero downtime at the Service.** Pin both explicitly so the behaviour holds at any replica count.
-- **`kubectl set image` doesn't do the rollout** — it patches one field and returns; the *Deployment
-  controller* reconciles in the background, waiting on `Ready` between steps.
+- **`kubectl set image` doesn't do the rollout** — it patches one field (on the *container* name,
+  `web`) and returns; the *Deployment controller* reconciles in the background, waiting on `Ready`
+  between steps.
 - A Deployment owns **ReplicaSets**, not Pods. A change creates a *new* RS and parks the old at zero.
   Those parked RSs *are* your revision history.
 - **A bad image fails safe:** the new Pod never goes Ready, the old Pods serve throughout, and

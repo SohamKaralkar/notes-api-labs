@@ -47,6 +47,8 @@ lecture, each building on the last:
 5. **rolling-updates/** — Rolling updates
 6. **resources/** — Resources & limits
 7. **autoscaling/** — Autoscaling (HPA)
+8. **helm/** — Helm (packaging)
+9. **argocd/** — GitOps with Argo CD
 
 ## Each lecture
 
@@ -71,6 +73,29 @@ runs it and prints the output with a one-line explanation. It refuses to run aga
 local `kind-local-cluster`, so it can never touch another cluster. Use it when you're stuck or want the
 guided version — but do the `WALKTHROUGH.md` by hand too; typing it yourself is what builds the muscle.
 
+
+## One lab is different: `argocd/` needs TWO repos of your own
+
+Every other lab applies files straight from this repo. **Argo CD deploys *from* Git**, so it needs
+repos **you can push to**. Before that lab you create two, each from a template (one click):
+
+| Repo | Holds | Template |
+| ---- | ----- | -------- |
+| `notes-application` | the app + the CI pipeline — **what to build** | [use this template](https://github.com/SohamKaralkar/notes-application) |
+| `notes-gitops` | the manifests Argo CD applies — **what to run** | [use this template](https://github.com/SohamKaralkar/notes-gitops) |
+
+Then one credential (a fine-grained token so CI can write to your gitops repo), and Argo CD on your
+cluster. **Do this before class — it is about 15 minutes.**
+
+```bash
+open argocd/setup-steps.html      # the click-by-click runbook — start here
+bash argocd/install-argocd.sh     # installs Argo CD on your local cluster
+bash argocd/doctor.sh             # checks your setup and tells you exactly what to fix
+```
+
+Keep running `argocd/doctor.sh` until every line is green — then you are ready. Full steps are in
+`argocd/WALKTHROUGH.md`; `argocd/argocd-explained.html` explains what Argo CD actually does.
+
 ## The app versions (one per lecture — the app grows)
 
 | Folder | Image tag | What it adds |
@@ -82,6 +107,8 @@ guided version — but do the `WALKTHROUGH.md` by hand too; typing it yourself i
 | **rolling-updates/** | ghcr.io/sohamkaralkar/notes-api:0.5.0 → 0.6.0 | the rolling-update target |
 | **resources/** | ghcr.io/sohamkaralkar/notes-api:0.6.0 | /work (CPU) + /mem (memory) for limits |
 | **autoscaling/** | ghcr.io/sohamkaralkar/notes-api:0.6.0 | same app, driven by an autoscaler |
+| **helm/** | ghcr.io/sohamkaralkar/notes-api:0.6.0 | packaged as a Helm chart |
+| **argocd/** | ghcr.io/sohamkaralkar/notes-api:0.6.0 | deployed from Git by Argo CD |
 
 
 ## The four debugging commands (the actual interview skill)

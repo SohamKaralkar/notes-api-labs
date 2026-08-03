@@ -1,0 +1,29 @@
+# values.yaml — every knob you used to hand-edit across seven lectures, in ONE file.
+# Change a value here (or override with --set / -f) and `helm upgrade` re-renders the
+# templates and rolls it out. This file is the whole point of Helm: one source of truth.
+
+image:
+  repository: ghcr.io/sohamkaralkar/notes-api      # the student export rewrites this to ghcr.io/sohamkaralkar/notes-api
+  tag: "0.6.0"               # THE line you hand-edited every single lecture — now it lives here
+  pullPolicy: IfNotPresent
+
+replicaCount: 2              # static here (in the autoscaling lab an HPA owned this number)
+
+config:
+  logLevel: "info"
+  greeting: "notes-api running"
+
+# base64 in a Secret is ENCODING, not encryption. NEVER put a real secret in a values
+# file you commit — for prod you pass it at install time (--set) or via a secrets manager.
+secret:
+  apiKey: "sk-DEMO-12345"
+
+persistence:
+  storageClass: standard
+  size: 1Gi
+
+ingress:
+  host: notes.localhost
+
+service:
+  port: 80

@@ -1,0 +1,37 @@
+# The Application — Argo CD's "subscription form". You fill it in ONCE, and Argo CD
+# watches that repo folder forever. Read it as one sentence:
+#
+#   "Keep the `gitops/` folder of THIS repo, on branch main, running in the
+#    `notes-api` namespace of THIS cluster."
+#
+# Four fields carry the whole meaning: repoURL (which repo), path (which folder),
+# targetRevision (which branch), destination (which cluster + namespace).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: notes-api
+  namespace: argocd               # the Application object itself lives in argocd's namespace
+spec:
+  project: default
+
+  source:
+    # ▼▼▼ CHANGE THIS ONE LINE to YOUR OWN notes-gitops repo ▼▼▼
+    repoURL: https://github.com/YOUR-GITHUB-USERNAME/notes-gitops.git
+    # ▲▲▲ it must be a repo YOU can push to — and the one CI writes the tag into ▲▲▲
+    targetRevision: main          # which branch is the source of truth
+    path: apps/notes-api          # which folder in that repo Argo CD should apply
+
+  destination:
+    server: https://kubernetes.default.svc   # "this cluster" (the one Argo CD runs in)
+    namespace: notes-api                     # where the objects land
+
+  syncPolicy:
+    syncOptions:
+    - CreateNamespace=true        # make the namespace if it doesn't exist
+    # NOTE: automated sync is deliberately NOT set yet. In the lecture you first press
+    # Sync BY HAND (so you can see what "sync" means), and only then turn on automation:
+    #
+    #   kubectl -n argocd patch application notes-api --type merge \
+    #     -p '{"spec":{"syncPolicy":{"automated":{"prune":true,"selfHeal":true}}}}'
+    #
+    # automated.selfHeal is what reverts a manual `kubectl` change — the lecture's break.

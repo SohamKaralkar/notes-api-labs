@@ -1,0 +1,12 @@
+# values-prod.yaml — the SAME chart, a DIFFERENT environment.
+# This is the payoff: one chart, many environments. No copy-pasted YAML that drifts.
+#
+#   helm upgrade notes-api ./chart/notes-api -f values-prod.yaml
+#
+# Only the knobs that differ from values.yaml need to appear here; everything else
+# is inherited from the chart's own values.yaml.
+replicaCount: 4                 # more copies for prod load
+config:
+  logLevel: "warn"              # quieter logs in prod
+ingress:
+  host: notes.prod.localhost    # a different front door — curl -H 'Host: notes.prod.localhost'

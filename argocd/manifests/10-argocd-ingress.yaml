@@ -1,0 +1,25 @@
+# The Argo CD web UI, on the front door you already have (host port 8080 -> 80).
+#   http://argocd.localhost:8080
+#
+# NOTE: argocd-server serves HTTPS by default. Behind ingress-nginx that causes a
+# redirect loop / 502. install-argocd.sh sets `server.insecure: true` so the server
+# speaks plain HTTP and the ingress in front of it terminates the connection.
+# (In production you'd terminate TLS at the ingress instead — see depth.md.)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd-server
+  namespace: argocd
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: argocd.localhost
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: argocd-server
+            port:
+              number: 80

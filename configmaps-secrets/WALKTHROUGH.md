@@ -38,11 +38,17 @@ plain settings, and a **Secret** for sensitive ones. Let's wire them in.
 
 ## Step 1 — put the settings card on the shelf FIRST
 
-```bash
-kubectl config set-context --current --namespace=notes-api   # so you don't type -n every time
-kubectl create namespace notes-api 2>/dev/null || true
+Everything in this lecture lives in the `notes-api` namespace — set it once so you never type `-n`:
 
-cat manifests/00-config.yaml          # read the card + the sealed envelope before applying
+```bash
+kubectl create namespace notes-api 2>/dev/null || true
+kubectl config set-context --current --namespace=notes-api
+```
+
+Read the card and the sealed envelope before applying them:
+
+```bash
+cat manifests/00-config.yaml
 kubectl apply -f manifests/00-config.yaml
 ```
 
@@ -52,10 +58,11 @@ configmap/notes-config created
 secret/notes-secret created
 ```
 
-**What just happened:** you created a **ConfigMap** (`log_level`, `greeting`) and a **Secret**
-(`api_key`). But here's the thing to get straight — **they do nothing yet.** The values landed in
-the cluster's database and are just *sitting there*, like a settings card dropped in a drawer instead
-of slotted into the machine. Nothing reads them until a Pod references them. That's next.
+**What just happened:** you created a **ConfigMap** (`log_level`, `greeting`) for the plain settings
+and a **Secret** (`api_key`) for the sensitive one. But here's the thing to get straight — **they do
+nothing yet.** The values landed in the cluster's database and are just *sitting there*, inert, like
+a settings card dropped in a drawer instead of slotted into the machine. Nothing reads them until a
+Pod references them. That's next.
 
 ---
 
@@ -68,21 +75,13 @@ kubectl rollout status deploy/notes-api --timeout=90s
 
 **You should see:**
 ```
+deployment.apps/notes-api created
+service/notes-api created
+ingress.networking.k8s.io/notes-api created
 deployment "notes-api" successfully rolled out
 ```
 
-**What just happened:** this is v0.2.0 of the app, and its `env:` block reaches out and grabs the
-config — `LOG_LEVEL` and `GREETING` from the ConfigMap, `API_KEY` from the Secret. No `rollout
-restart` needed: the Pod you just created boots *fresh*, so it reads the current values at start.
-Nothing in the image knows the words `info` or `notes-api running` — those arrive from the cluster.
-**You changed what the app reads without changing the thing that runs it.**
-
----
-
-## Step 3 — prove the config actually drives the app
-
-Two objects on the shelf are just theory until they *do* something. The greeting drives `GET /`; the
-API key gates `POST /notes`.
+Now prove the config actually drives the app:
 
 ```bash
 curl -H 'Host: notes.localhost' http://localhost:8080/
@@ -91,56 +90,72 @@ curl -H 'Host: notes.localhost' http://localhost:8080/
 ```
 notes-api running — try GET /notes
 ```
-That `notes-api running` came from the **ConfigMap**, not the image. Change the ConfigMap and the
-page changes — no rebuild. Now watch the **Secret** gate a write. First without the key:
+*(If you get a `404` for the first second or two, wait and run it again — the ingress controller
+takes a moment to load the rule.)*
 
-```bash
-curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Host: notes.localhost' \
-  -H 'Content-Type: application/json' -d '{"text":"no key"}' http://localhost:8080/notes
-```
-**You should see:**
-```
-401
-```
-Now send the key the Secret holds:
-```bash
-curl -s -X POST -H 'Host: notes.localhost' -H 'X-API-Key: sk-DEMO-12345' \
-  -H 'Content-Type: application/json' -d '{"text":"with key"}' http://localhost:8080/notes
-```
-**You should see:**
-```
-{"id":1,"text":"with key"}
-```
-**What just happened:** the key in your header matched the value the Secret holds, so the gate
-opened. The Secret isn't decoration — it's the credential the running app checks on every write.
+**What just happened:** this is v0.2.0 of the app, and its `env:` block reaches out and grabs the
+config — `LOG_LEVEL` and `GREETING` from the ConfigMap, `API_KEY` from the Secret. No `rollout
+restart` needed: the Pod you just created boots *fresh*, so it reads the current values at start.
+Nothing in the image knows the words `info` or `notes-api running` — those arrive from the cluster.
+Change the ConfigMap and the page changes, with **no rebuild**. **You changed what the app reads
+without changing the thing that runs it.**
 
 ---
 
-## Step 4 — the reveal: base64 is encoding, not encryption
+## Step 3 — the reveal: base64 is encoding, not encryption
 
 This is the two seconds that change how you treat secrets forever. Look at what the cluster
-*actually* stored:
+*actually* stored for the Secret:
 
 ```bash
-kubectl get secret notes-secret -o jsonpath='{.data.api_key}' ; echo
+kubectl get secret notes-secret -o "jsonpath={.data.api_key}" ; echo
 ```
 **You should see:**
 ```
 c2stREVNTy0xMjM0NQ==
 ```
-Gibberish — feels safe. It isn't. Unfold it with one command that's on every laptop:
+Gibberish — feels safe. It isn't. Unfold it with one command that's on every laptop — no key, no
+special tool:
 ```bash
-kubectl get secret notes-secret -o jsonpath='{.data.api_key}' | base64 -d ; echo
+kubectl get secret notes-secret -o "jsonpath={.data.api_key}" | base64 -d ; echo
 ```
 **You should see:**
 ```
 sk-DEMO-12345
 ```
 **What just happened:** the "sealed envelope" was just folded paper. **base64 is a reversible text
-encoding, not a cipher** — no key, no special tool. Anyone who can `get secrets` in this namespace
-can do exactly what you just did. That's why you **never** commit a Secret with a real value, public
-repo *or* private. Real protection is RBAC on secrets, encryption-at-rest, and an external secrets
-manager — not the word "Secret."
+encoding, not a cipher.** Anyone who can `get secrets` in this namespace can do exactly what you just
+did. That's why you **never** commit a Secret with a real value, public repo *or* private.
+
+> Real protection is **RBAC on secrets** + **encryption-at-rest** + an **external secrets manager** —
+> not the word "Secret".
+
+---
+
+## Step 4 — the Secret gates writes (prove it both ways)
+
+The Secret isn't decoration — the running app checks it on **every write**. First POST with **no
+key**:
+
+```bash
+curl -s -o /dev/null -w "HTTP %{http_code}\n" -X POST -H "Host: notes.localhost" \
+  -H "Content-Type: application/json" -d "{\"text\":\"no key\"}" http://localhost:8080/notes
+```
+**You should see:**
+```
+HTTP 401
+```
+The gate held. Now send the key the Secret holds:
+```bash
+curl -s -X POST -H "Host: notes.localhost" -H "X-API-Key: sk-DEMO-12345" \
+  -H "Content-Type: application/json" -d "{\"text\":\"with key\"}" http://localhost:8080/notes
+```
+**You should see:**
+```
+{"id":1,"text":"with key"}
+```
+**What just happened:** the key in your header matched the value the Secret holds, so the gate
+opened and the note was created. That's the Secret doing a real job in a running app.
 
 ---
 
@@ -155,18 +170,20 @@ kubectl logs -l app=notes-api --tail=-1 | grep LOG_LEVEL
 ```
 [boot] notes-api starting — LOG_LEVEL=info
 ```
-That word `info` came from the cluster. Hold onto *"read once at start."* Now do the bug on purpose:
-edit the log level in the **running** ConfigMap.
+That word `info` came from the ConfigMap. Hold onto *"read once at start."* Now change the log level
+in the **running** ConfigMap — patched directly so the change is right there on screen, with no
+editor to fumble in:
 
 ```bash
-kubectl edit configmap notes-config       # change log_level: info → log_level: debug, save
-kubectl get configmap notes-config -o jsonpath='{.data.log_level}' ; echo
+kubectl patch configmap notes-config --type merge -p "{\"data\":{\"log_level\":\"debug\"}}"
+kubectl get configmap notes-config -o "jsonpath={.data.log_level}" ; echo
 ```
 **You should see:**
 ```
+configmap/notes-config patched
 debug
 ```
-The ConfigMap really changed. Now look at what the **running process** actually has:
+The ConfigMap really says `debug` now. But look at what the **running process** actually has:
 ```bash
 kubectl exec deploy/notes-api -- env | grep LOG_LEVEL
 ```
@@ -185,22 +202,96 @@ mid-brew changes nothing until you power-cycle it. The only fix is to re-birth t
 
 ```bash
 kubectl rollout restart deployment/notes-api
-kubectl rollout status  deployment/notes-api
+kubectl rollout status deployment/notes-api --timeout=90s
 kubectl exec deploy/notes-api -- env | grep LOG_LEVEL
 ```
 **You should see:**
 ```
+deployment.apps/notes-api restarted
+deployment "notes-api" successfully rolled out
 LOG_LEVEL=debug
 ```
-The fresh process read the current value at *its* `execve()`. This is the bug a junior loses
+The re-born process read the current value at *its* `execve()`. This is the bug a junior loses
 forty-five minutes to and a senior fixes in thirty seconds: compare what the *ConfigMap* says, what
-the *running Pod* says, and *how it's consumed*. If they disagree and it's an env var, the answer is
-almost always **"you never restarted."**
+the *running Pod* says, and *how it's consumed*. If an env var and its ConfigMap disagree, the answer
+is almost always **"you never restarted."**
 
 > **The other failure, so you know both:** reference a key that *doesn't exist* (a typo like
 > `log_levl`) and the Pod won't start at all — it sits in **`CreateContainerConfigError`**, and
 > `kubectl describe pod` names the missing key. A *missing* value fails **loudly** at boot; a *stale*
 > value fails **silently** until you restart. Opposite symptoms — recognise both.
+
+---
+
+## Step 6 — BONUS: mount the SAME config as FILES, and watch it FLOW
+
+Env froze because Linux copies it once at `execve()`. A **mounted** ConfigMap is different — the
+kubelet keeps the projected files in sync. Same `notes-config` and `notes-secret`, now **also**
+mounted as files. **No app change.**
+
+```bash
+kubectl apply -f manifests/11-notes-api-filemount.yaml
+kubectl rollout status deploy/notes-api --timeout=90s
+```
+**You should see:**
+```
+deployment.apps/notes-api configured
+deployment "notes-api" successfully rolled out
+```
+
+Each **key** became a **file** — the kubelet projects the ConfigMap as a little directory:
+```bash
+kubectl exec deploy/notes-api -- ls /etc/notes-config
+```
+**You should see:**
+```
+greeting
+log_level
+```
+
+Now read the **same setting two ways on ONE Pod**. The env var and the mounted file agree right now
+(both were `debug` when this Pod booted):
+```bash
+kubectl exec deploy/notes-api -- env | grep LOG_LEVEL
+kubectl exec deploy/notes-api -- cat /etc/notes-config/log_level; echo
+```
+**You should see:**
+```
+LOG_LEVEL=debug
+debug
+```
+
+Now change the ConfigMap and **do not restart** — watch which one moves:
+```bash
+kubectl patch configmap notes-config --type merge -p "{\"data\":{\"log_level\":\"trace\"}}"
+```
+
+The kubelet re-syncs mounted files within about a minute, so poll the file until it flips (up to ~90s):
+```bash
+for i in $(seq 1 45); do
+  [ "$(kubectl exec deploy/notes-api -- cat /etc/notes-config/log_level 2>/dev/null)" = "trace" ] && break
+  sleep 2
+done; echo "file synced after ~$((i*2))s"
+```
+**You should see:** `file synced after ~Ns` — typically somewhere under a minute.
+
+Same Pod, same ConfigMap. Read both again:
+```bash
+kubectl exec deploy/notes-api -- cat /etc/notes-config/log_level; echo
+kubectl exec deploy/notes-api -- env | grep LOG_LEVEL
+```
+**You should see:**
+```
+trace
+LOG_LEVEL=debug
+```
+
+**What just happened:** the mounted **file** flipped to `trace` with **no restart**; the **env** var
+stayed **frozen** at the value it was born with. Env-freeze vs files-flow, proven live on one Pod.
+
+> **The rule:** env vars for simple 12-factor config; a **volume mount** when you want
+> reload-on-change *and* your app actually re-reads the file. (A `subPath` mount is the exception —
+> it does **not** update.)
 
 ---
 
@@ -213,8 +304,8 @@ almost always **"you never restarted."**
 - The **same image ships everywhere** and behaves differently by injecting config, not by rebuilding
   — that's the Twelve-Factor rule: *store config in the environment, not the code.*
 - **Env vars freeze:** they're read once at `execve()` and can't change in a live process, so a
-  ConfigMap edit does nothing until **`kubectl rollout restart`**. (Mount config as a *file* instead
-  and it updates live — files flow.)
+  ConfigMap edit does nothing until **`kubectl rollout restart`**. **Mounted files flow:** the kubelet
+  re-syncs them within about a minute, no restart needed.
 - A default **Secret is base64 — encoding, not encryption.** `base64 -d` reverses it instantly, so
   never commit one with a real value.
 

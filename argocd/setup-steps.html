@@ -1,0 +1,1472 @@
+<!doctype html>
+<!--
+  gitops-demo · SETUP, STEP BY STEP — the two-repo GitOps pipeline, click by click.
+  Companion to diagrams.html: that deck is CONCEPTUAL ("why"), this one is PROCEDURAL ("do this, then this").
+  Self-contained, offline: no CDN, no external fonts/scripts/images. Emoji + data-URI favicon only.
+  Number chips up top, or ← / → (↑ / ↓) arrow keys; theme toggle top-right, persists to localStorage('l17-setup-theme').
+
+  Audience: a student who has a kind cluster and a GitHub account, has never used Argo CD,
+  and is doing this ALONE, before class. Every step says: what to click, what you should SEE,
+  and how you know it worked.
+
+  Accents:  the app repo   (notes-application)          = BLUE   (--app)
+            the gitops repo (notes-gitops)              = TEAL   (--cfg)
+            secrets / tokens / CI                       = AMBER/GOLD (--ci)
+            the cluster, Argo CD, and every SUCCESS     = GREEN  (--ok)
+            mistakes, warnings, the common wrong click  = CORAL  (--danger)
+
+  Accessibility: .dfig-num uses color:var(--paper) on background:var(--ink) — NOT #fff — because --ink
+  inverts to near-white in dark mode (the fix). Every solid accent fill that carries text or a glyph
+  uses var(--X-ink) as its background with var(--on-accent) as its text, so both themes clear 4.5:1.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>an earlier lab · Setup, step by step — two-repo GitOps</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Ctext%20y='.9em'%20font-size='88'%3E%F0%9F%A7%AD%3C/text%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem('l17-setup-theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<style>
+  /* ============================ TOKENS ============================ */
+  :root{
+    --paper:#eef1f4; --surface:#ffffff; --surface-2:#f5f8fa; --sunken:#eaeef2;
+    --ink:#172029; --ink-2:#3d4a57; --muted:#65727f; --faint:#8b97a3;
+    --hair:#dbe1e8; --hair-2:#c6cfd9;
+
+    --app:#3f6fd0;    --app-tint:#e9eefb; --app-line:#c9d6f3; --app-ink:#3157ab;  /* notes-application · the CODE — blue */
+    --cfg:#0f9e9e;    --cfg-tint:#e6f4f4; --cfg-line:#bfe4e4; --cfg-ink:#0b7c7c;  /* notes-gitops · the CONFIG — teal */
+    --ci:#c9891a;     --ci-tint:#fdf2df;  --ci-line:#f0d9a8;  --ci-ink:#8a5d00;   /* tokens, secrets, CI — amber/gold */
+    --ok:#2a9d63;     --ok-tint:#e5f4ec;  --ok-line:#bde3cd;  --ok-ink:#1e7b4c;   /* cluster, Argo CD, success — green */
+    --danger:#e0474c; --danger-tint:#fdecec; --danger-line:#f6cccd; --danger-ink:#c1343a; /* mistakes, warnings — coral */
+    --on-accent:#ffffff;  /* text/glyphs sitting ON a solid accent fill — flips dark when the accents brighten */
+    --on-ink:#7aa6ff; --on-ink-bad:#ff8b8e; --on-ink-warm:#f0b429; --on-ink-good:#48c98a; /* accent text on inverted --ink panels */
+
+    --shadow: 0 1px 2px rgba(20,30,42,.05), 0 10px 26px -14px rgba(20,30,42,.22);
+    --shadow-lg: 0 2px 6px rgba(20,30,42,.07), 0 26px 54px -24px rgba(20,30,42,.30);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: __never__){ :root:not([data-theme="light"]){
+    --paper:#0d141d; --surface:#141d28; --surface-2:#18222f; --sunken:#0f1721;
+    --ink:#e6edf4; --ink-2:#b7c3cf; --muted:#8494a2; --faint:#657483;
+    --hair:#253243; --hair-2:#324256;
+    --app:#7aa6ff;    --app-tint:#131f38; --app-line:#294067; --app-ink:#a6c4ff;
+    --cfg:#34d3cb;    --cfg-tint:#0e2a2a; --cfg-line:#1d4a49; --cfg-ink:#61e0d8;
+    --ci:#f0b429;     --ci-tint:#2a1f08;  --ci-line:#544019;  --ci-ink:#f6c95a;
+    --ok:#48c98a;     --ok-tint:#0e2418;  --ok-line:#1d4a32;  --ok-ink:#71dba5;
+    --danger:#ff6b6f; --danger-tint:#301416; --danger-line:#5a2528; --danger-ink:#ff9497;
+    --on-accent:#0b1219;
+    --on-ink:#2f5fc4; --on-ink-bad:#b32b31; --on-ink-warm:#8a5d00; --on-ink-good:#1e7b4c;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 30px -16px rgba(0,0,0,.6);
+    --shadow-lg: 0 2px 8px rgba(0,0,0,.35), 0 28px 60px -24px rgba(0,0,0,.7);
+  }}
+  :root[data-theme="dark"]{
+    --paper:#0d141d; --surface:#141d28; --surface-2:#18222f; --sunken:#0f1721;
+    --ink:#e6edf4; --ink-2:#b7c3cf; --muted:#8494a2; --faint:#657483;
+    --hair:#253243; --hair-2:#324256;
+    --app:#7aa6ff;    --app-tint:#131f38; --app-line:#294067; --app-ink:#a6c4ff;
+    --cfg:#34d3cb;    --cfg-tint:#0e2a2a; --cfg-line:#1d4a49; --cfg-ink:#61e0d8;
+    --ci:#f0b429;     --ci-tint:#2a1f08;  --ci-line:#544019;  --ci-ink:#f6c95a;
+    --ok:#48c98a;     --ok-tint:#0e2418;  --ok-line:#1d4a32;  --ok-ink:#71dba5;
+    --danger:#ff6b6f; --danger-tint:#301416; --danger-line:#5a2528; --danger-ink:#ff9497;
+    --on-accent:#0b1219;
+    --on-ink:#2f5fc4; --on-ink-bad:#b32b31; --on-ink-warm:#8a5d00; --on-ink-good:#1e7b4c;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 30px -16px rgba(0,0,0,.6);
+    --shadow-lg: 0 2px 8px rgba(0,0,0,.35), 0 28px 60px -24px rgba(0,0,0,.7);
+  }
+
+  /* ============================ BASE ============================ */
+  *{box-sizing:border-box}
+  /* overflow-x:clip (NOT hidden) — clip never creates a scroll container, so the sticky bar
+     keeps working while the page body can still never scroll sideways. */
+  html{scroll-behavior:smooth; scroll-padding-top:66px; -webkit-text-size-adjust:100%; overflow-x:clip}
+  body{margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans);
+    font-size:17px; line-height:1.5; overflow-wrap:break-word;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility}
+  :focus-visible{outline:2.5px solid var(--app); outline-offset:3px; border-radius:4px}
+  ::selection{background:var(--app); color:var(--paper)}
+  .mono{font-family:var(--mono)}
+
+  /* ============================ TOP BAR ============================ */
+  .bar{position:sticky; top:0; z-index:40; background:color-mix(in srgb,var(--paper) 88%, transparent);
+    backdrop-filter:blur(9px); border-bottom:1px solid var(--hair)}
+  .bar-in{max-width:1140px; margin:0 auto; padding:9px clamp(14px,3vw,26px); display:flex; align-items:center; gap:16px}
+  .brand{font-family:var(--mono); font-weight:650; font-size:14px; white-space:nowrap; letter-spacing:-.01em}
+  .brand .l{color:var(--app-ink)}
+  .idx{display:flex; gap:5px; overflow-x:auto; scrollbar-width:none; flex:1; padding:2px 0}
+  .idx::-webkit-scrollbar{display:none}
+  .idx a{flex:0 0 auto; font-family:var(--mono); font-size:13px; color:var(--muted); text-decoration:none;
+    width:30px; height:30px; display:grid; place-items:center; border-radius:9px; border:1px solid var(--hair); white-space:nowrap}
+  .idx a:hover{background:var(--surface-2); color:var(--ink); border-color:var(--hair-2)}
+  .idx a.on{background:var(--app-tint); color:var(--app-ink); border-color:var(--app-line)}
+  .idx a .n{opacity:.85}
+  .tbtn{flex:0 0 auto; font-family:var(--mono); font-size:12px; cursor:pointer; color:var(--ink-2);
+    background:var(--surface); border:1px solid var(--hair-2); border-radius:999px; padding:6px 11px}
+  .tbtn:hover{border-color:var(--muted); color:var(--ink)}
+
+  /* ============================ FIGURE ============================ */
+  .deck{max-width:1140px; margin:0 auto; padding:22px clamp(16px,4vw,40px) 56px}
+  .dfig{scroll-margin-top:66px; margin:26px 0; padding:clamp(20px,3vw,34px); border-radius:18px;
+    background:var(--surface); border:1px solid var(--hair); box-shadow:var(--shadow)}
+  .dfig-head{display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:4px}
+  /* --paper (not #fff) so the number stays legible when --ink inverts in dark mode */
+  .dfig-num{font-family:var(--mono); font-weight:700; font-size:13px; color:var(--paper); background:var(--ink);
+    width:26px; height:26px; border-radius:8px; display:grid; place-items:center; flex:0 0 auto}
+  .dfig h2{font-family:var(--mono); font-weight:650; font-size:clamp(17px,2.4vw,23px);
+    letter-spacing:-.015em; line-height:1.2; margin:0; text-wrap:balance}
+  .dfig-cap{color:var(--muted); font-size:14px; margin:14px 0 0; max-width:82ch; line-height:1.5}
+  .dfig-cap b{color:var(--ink-2)}
+  .dbody{margin-top:20px}
+  .pill{font-family:var(--mono); font-weight:700; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase;
+    padding:4px 9px; border-radius:999px; border:1.5px solid var(--hair-2); color:var(--muted);
+    background:var(--surface-2); white-space:nowrap; align-self:center}
+  .pill.do{color:var(--ok-ink); border-color:var(--ok-line); background:var(--ok-tint)}
+  .pill.read{color:var(--app-ink); border-color:var(--app-line); background:var(--app-tint)}
+
+  /* ---- object box ---- */
+  .obj{border:1.5px solid var(--hair-2); border-radius:12px; background:var(--surface-2); overflow:hidden; min-width:0}
+  .obj.app{border-color:var(--app-line)} .obj.cfg{border-color:var(--cfg-line)}
+  .obj.ci{border-color:var(--ci-line)}   .obj.ok{border-color:var(--ok-line)}
+  .obj.bad{border-color:var(--danger-line)}
+  .obj-h{font-family:var(--mono); font-weight:650; font-size:13px; padding:9px 13px; border-bottom:1px solid var(--hair);
+    background:var(--surface); display:flex; gap:8px; align-items:center; flex-wrap:wrap; overflow-wrap:anywhere}
+  .obj.app .obj-h{color:var(--app-ink); background:var(--app-tint)}
+  .obj.cfg .obj-h{color:var(--cfg-ink); background:var(--cfg-tint)}
+  .obj.ci  .obj-h{color:var(--ci-ink);  background:var(--ci-tint)}
+  .obj.ok  .obj-h{color:var(--ok-ink);  background:var(--ok-tint)}
+  .obj.bad .obj-h{color:var(--danger-ink); background:var(--danger-tint)}
+  .obj-h .kind{opacity:.75; font-weight:600}
+  .kv{display:flex; gap:10px; padding:7px 13px; font-family:var(--mono); font-size:13px; border-top:1px solid var(--hair)}
+  /* the label should not hog the row: let it size to content and give the rest
+     to the value. min-width:0 is required — flex items refuse to shrink below
+     their content width without it, which is what squeezed long image refs into
+     a 76px column and broke them mid-word. */
+  .kv>:first-child{flex:0 0 auto}
+  .kv>.v{flex:1 1 auto; min-width:0; text-align:right}
+  /* If a value is too long for the space beside its label (a full image ref in a
+     narrow card), let it WRAP to its own full-width line instead of being crushed
+     into ~76px and broken mid-word. Short values still sit beside the label. */
+  .kv{flex-wrap:wrap}
+  .kv>.v{flex:1 1 auto}
+  .kv:first-of-type{border-top:0}
+  .kv .k{color:var(--muted); min-width:92px; flex:0 0 auto} .kv .v{color:var(--ink); min-width:0}
+  .kv .v.drift{color:var(--danger-ink); font-weight:650}
+  .kv .v.new{color:var(--cfg-ink); font-weight:650}
+  .kv .v.good{color:var(--ok-ink); font-weight:650}
+  .kv .v.warm{color:var(--ci-ink); font-weight:650}
+
+  /* ---- flow + arrows ---- */
+  .flow{display:flex; flex-wrap:wrap; align-items:center; gap:10px; justify-content:center}
+  .stage{flex:1 1 200px; min-width:0; display:flex; flex-direction:column; gap:9px}
+  .stage-lab{font-family:var(--mono); font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); font-weight:700}
+  .stage-sub{font-size:12px; color:var(--muted); font-style:italic}
+  .arr{flex:0 0 auto; min-width:0; display:flex; flex-direction:column; align-items:center; gap:4px; color:var(--muted); padding:0 2px}
+  .arr .al{font-family:var(--mono); font-size:10.5px; color:var(--ink-2); white-space:nowrap; background:var(--sunken);
+    padding:2px 7px; border-radius:6px; text-align:center; max-width:100%; overflow-x:auto}
+  .arr .ag::before{content:"\27F6"; font-size:22px; line-height:1; color:var(--app)}
+  .arr.v{flex-direction:column; padding:4px 0}
+  .arr.v .ag::before{content:"\2193"}
+  .arr.back .ag::before{content:"\27F5"}
+  .arr.up .ag::before{content:"\2191"}
+  .arr.cfg .ag::before{color:var(--cfg)} .arr.ci .ag::before{color:var(--ci)}
+  .arr.ok .ag::before{color:var(--ok)}   .arr.bad .ag::before{color:var(--danger)}
+  .arr.wide .al{white-space:normal; max-width:230px; line-height:1.35}
+
+  /* ---- split / trio / panes ---- */
+  .split{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:stretch}
+  .trio{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px}
+  .pane{border:1.5px solid var(--hair-2); border-radius:14px; padding:18px; background:var(--surface-2); display:flex; flex-direction:column; gap:11px; min-width:0}
+  .pane.ok{border-color:var(--ok-line); background:var(--ok-tint)}
+  .pane.bad{border-color:var(--danger-line); background:var(--danger-tint)}
+  .pane.app{border-color:var(--app-line); background:var(--app-tint)}
+  .pane.cfg{border-color:var(--cfg-line); background:var(--cfg-tint)}
+  .pane.ci{border-color:var(--ci-line); background:var(--ci-tint)}
+  .pane-h{display:flex; align-items:center; gap:9px; font-family:var(--mono); font-weight:650; font-size:15px; min-width:0; overflow-wrap:anywhere}
+  .pane.ok .pane-h{color:var(--ok-ink)} .pane.bad .pane-h{color:var(--danger-ink)}
+  .pane.app .pane-h{color:var(--app-ink)} .pane.cfg .pane-h{color:var(--cfg-ink)} .pane.ci .pane-h{color:var(--ci-ink)}
+  /* solid chips use the -ink token as the FILL so --on-accent clears 4.5:1 in both themes */
+  .pane-h .mk{width:24px; height:24px; border-radius:7px; display:grid; place-items:center; font-size:13px;
+    color:var(--on-accent); background:var(--ink); flex:0 0 auto}
+  .pane.ok .mk{background:var(--ok-ink)} .pane.bad .mk{background:var(--danger-ink)}
+  .pane.app .mk{background:var(--app-ink)} .pane.cfg .mk{background:var(--cfg-ink)} .pane.ci .mk{background:var(--ci-ink)}
+  .pane ul{margin:0; padding:0; list-style:none; display:grid; gap:8px}
+  .pane li{font-size:14px; color:var(--ink-2); padding-left:17px; position:relative; line-height:1.42}
+  .pane li::before{content:""; position:absolute; left:2px; top:8px; width:6px; height:6px; border-radius:2px; background:currentColor; opacity:.5}
+  .pane .stamp{margin-top:auto; align-self:flex-start; font-family:var(--mono); font-weight:700; font-size:12.5px;
+    letter-spacing:.02em; padding:.5em .8em; border-radius:9px; border:1.5px solid; max-width:100%; overflow-x:auto}
+  .pane.ok .stamp{color:var(--ok-ink); border-color:var(--ok)}
+  .pane.bad .stamp{color:var(--danger-ink); border-color:var(--danger)}
+  .pane.app .stamp{color:var(--app-ink); border-color:var(--app)}
+  .pane.cfg .stamp{color:var(--cfg-ink); border-color:var(--cfg)}
+  .pane.ci .stamp{color:var(--ci-ink); border-color:var(--ci)}
+  .ana{font-size:12.5px; color:var(--muted); font-style:italic; border-top:1px dashed var(--hair-2); padding-top:9px; margin:2px 0 0}
+  .ana b{color:var(--ink-2); font-style:normal}
+
+  /* ---- reason cards (trio) ---- */
+  .reason{border:1.5px solid var(--hair-2); background:var(--surface); border-radius:12px; padding:15px; min-width:0}
+  .reason.bad{border-color:var(--danger-line)}
+  .reason .rt{font-family:var(--mono); font-weight:700; font-size:13px; color:var(--ink-2); margin-bottom:6px; overflow-wrap:anywhere}
+  .reason.bad .rt{color:var(--danger-ink)}
+  .reason.ok .rt{color:var(--ok-ink)} .reason.ok{border-color:var(--ok-line)}
+  .reason.ci .rt{color:var(--ci-ink)} .reason.ci{border-color:var(--ci-line)}
+  .reason.cfg .rt{color:var(--cfg-ink)} .reason.cfg{border-color:var(--cfg-line)}
+  .reason .rd{font-size:13.5px; color:var(--ink-2); line-height:1.45}
+
+  /* ---- doc card (a file, shown as a file) ---- */
+  .doc{border:1.5px solid var(--hair-2); border-radius:12px; background:var(--surface); overflow:hidden; min-width:0; display:flex; flex-direction:column}
+  .doc.app{border-color:var(--app-line)} .doc.cfg{border-color:var(--cfg-line)}
+  .doc.ci{border-color:var(--ci-line)}   .doc.ok{border-color:var(--ok-line)}
+  .doc.bad{border-color:var(--danger-line)}
+  .doc-h{font-family:var(--mono); font-weight:650; font-size:12.5px; padding:8px 13px; border-bottom:1px solid var(--hair);
+    background:var(--surface-2); display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap}
+  .doc.app .doc-h{color:var(--app-ink); background:var(--app-tint)}
+  .doc.cfg .doc-h{color:var(--cfg-ink); background:var(--cfg-tint)}
+  .doc.ci  .doc-h{color:var(--ci-ink);  background:var(--ci-tint)}
+  .doc.ok  .doc-h{color:var(--ok-ink);  background:var(--ok-tint)}
+  .doc.bad .doc-h{color:var(--danger-ink); background:var(--danger-tint)}
+  .doc-h .tag{font-weight:700; opacity:.8; font-size:11px; letter-spacing:.04em}
+  .doc pre{margin:0; padding:12px 14px; font-family:var(--mono); font-size:12.5px; line-height:1.7; color:var(--ink-2);
+    overflow-x:auto; white-space:pre; tab-size:2}
+  .doc pre .c{color:var(--muted)}
+  .doc pre .k{color:var(--muted)}
+  .av{color:var(--app-ink); background:var(--app-tint); border:1px solid var(--app-line); border-radius:5px; padding:0 4px}
+  .cv{color:var(--cfg-ink); background:var(--cfg-tint); border:1px solid var(--cfg-line); border-radius:5px; padding:0 4px}
+  .iv{color:var(--ci-ink);  background:var(--ci-tint);  border:1px solid var(--ci-line);  border-radius:5px; padding:0 4px}
+  .ov{color:var(--ok-ink);  background:var(--ok-tint);  border:1px solid var(--ok-line);  border-radius:5px; padding:0 4px}
+  .bv{color:var(--danger-ink); background:var(--danger-tint); border:1px solid var(--danger-line); border-radius:5px; padding:0 4px}
+
+  /* ---- folder listing (a repo, shown as a folder) ---- */
+  .folder{border:1.5px solid var(--hair-2); border-radius:14px; background:var(--surface); overflow:hidden;
+    box-shadow:var(--shadow); min-width:0; display:flex; flex-direction:column}
+  .folder.app{border-color:var(--app-line)} .folder.cfg{border-color:var(--cfg-line)}
+  .folder-h{font-family:var(--mono); font-weight:650; font-size:13px; padding:11px 15px; background:var(--surface-2);
+    color:var(--ink-2); border-bottom:1px solid var(--hair); display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap}
+  .folder.app .folder-h{background:var(--app-tint); color:var(--app-ink); border-bottom-color:var(--app-line)}
+  .folder.cfg .folder-h{background:var(--cfg-tint); color:var(--cfg-ink); border-bottom-color:var(--cfg-line)}
+  .folder-h .tag{font-weight:700; opacity:.8; font-size:11px; letter-spacing:.05em}
+  .file{display:grid; grid-template-columns:minmax(0,215px) minmax(0,1fr); gap:14px; padding:11px 15px;
+    border-top:1px solid var(--hair); align-items:baseline}
+  .file:first-of-type{border-top:0}
+  .file .fn{font-family:var(--mono); font-size:13px; font-weight:650; min-width:0; overflow-wrap:anywhere; color:var(--ink-2)}
+  .folder.app .file .fn{color:var(--app-ink)} .folder.cfg .file .fn{color:var(--cfg-ink)}
+  .file .fd{font-size:13px; color:var(--muted); line-height:1.45; min-width:0}
+  .file .fd .mono{color:var(--ink-2)}
+  .folder-f{margin-top:auto; padding:11px 15px; border-top:1px solid var(--hair); background:var(--surface-2);
+    font-size:12.5px; color:var(--muted); font-style:italic; text-align:center}
+
+  /* ---- the settings form (Application / a PAT's settings) ---- */
+  .form{border:1.5px solid var(--hair-2); border-radius:14px; background:var(--surface); overflow:hidden;
+    max-width:880px; margin:0 auto; box-shadow:var(--shadow)}
+  .form.cfg{border-color:var(--cfg-line)} .form.ci{border-color:var(--ci-line)}
+  .form.ok{border-color:var(--ok-line)}   .form.app{border-color:var(--app-line)}
+  .form-h{font-family:var(--mono); font-weight:650; font-size:13.5px; padding:12px 16px; background:var(--surface-2);
+    color:var(--ink-2); border-bottom:1px solid var(--hair); display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap}
+  .form.cfg .form-h{background:var(--cfg-tint); color:var(--cfg-ink); border-bottom-color:var(--cfg-line)}
+  .form.ci .form-h{background:var(--ci-tint); color:var(--ci-ink); border-bottom-color:var(--ci-line)}
+  .form.ok .form-h{background:var(--ok-tint); color:var(--ok-ink); border-bottom-color:var(--ok-line)}
+  .form.app .form-h{background:var(--app-tint); color:var(--app-ink); border-bottom-color:var(--app-line)}
+  .form-h .tag{font-weight:700; opacity:.8; font-size:11px; letter-spacing:.05em}
+  /* minmax(0,1fr), not 1fr: the nowrap .fv values would otherwise force the track to min-content and burst the card */
+  .frow{display:grid; grid-template-columns:minmax(0,200px) minmax(0,1fr); gap:16px; padding:14px 16px;
+    border-top:1px solid var(--hair); align-items:start}
+  .frow > div{min-width:0}
+  .frow .fk{font-family:var(--mono); font-size:12.5px; color:var(--muted); font-weight:650; padding-top:6px; min-width:0; overflow-wrap:anywhere}
+  .frow .fv{font-family:var(--mono); font-size:13.5px; color:var(--ink-2); background:var(--surface-2);
+    border:1px solid var(--hair-2); border-radius:8px; padding:6px 10px; display:block; max-width:100%; overflow-x:auto; white-space:nowrap}
+  .form.cfg .fv{color:var(--cfg-ink); background:var(--cfg-tint); border-color:var(--cfg-line)}
+  .form.ci .fv{color:var(--ci-ink); background:var(--ci-tint); border-color:var(--ci-line)}
+  .form.ok .fv{color:var(--ok-ink); background:var(--ok-tint); border-color:var(--ok-line)}
+  .form.app .fv{color:var(--app-ink); background:var(--app-tint); border-color:var(--app-line)}
+  .frow .fvs{display:flex; flex-wrap:wrap; gap:8px; min-width:0}
+  .frow .fvs .fv{flex:0 1 auto; min-width:0}
+  .frow .fq{font-size:13px; color:var(--muted); margin:7px 0 0; line-height:1.45}
+  .frow .fq b{color:var(--ink-2)}
+  .frow .fq .q{font-family:var(--mono); font-size:10.5px; letter-spacing:.07em; text-transform:uppercase; font-weight:700; color:var(--ink-2)}
+  .form.cfg .fq .q{color:var(--cfg-ink)} .form.ci .fq .q{color:var(--ci-ink)}
+  .form.ok .fq .q{color:var(--ok-ink)}   .form.app .fq .q{color:var(--app-ink)}
+
+  /* ---- desired vs actual compare ---- */
+  .cmp{display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:12px; align-items:center}
+  .cmp .op{font-family:var(--mono); font-weight:700; font-size:clamp(19px,3vw,26px); text-align:center; color:var(--muted); padding:0 2px}
+  .cmp .op.eq{color:var(--ok-ink)} .cmp .op.ne{color:var(--danger-ink)}
+  .cmp .op small{display:block; font-family:var(--sans); font-size:10px; font-weight:700; letter-spacing:.06em;
+    text-transform:uppercase; color:var(--muted); margin-top:5px; white-space:nowrap}
+
+  /* ---- status pills ---- */
+  .st{font-family:var(--mono); font-weight:700; font-size:11px; letter-spacing:.06em; padding:4px 9px;
+    border-radius:999px; border:1.5px solid; white-space:nowrap; display:inline-block}
+  .st.ok{color:var(--ok-ink); border-color:var(--ok); background:var(--ok-tint)}
+  .st.out{color:var(--danger-ink); border-color:var(--danger); background:var(--danger-tint)}
+  .st.wait{color:var(--ink-2); border-color:var(--hair-2); background:var(--surface-2)}
+
+  /* ---- steps (the vertical runbook) ---- */
+  .steps{display:grid; gap:11px}
+  .stp{display:grid; grid-template-columns:30px minmax(0,1fr); gap:13px; align-items:start}
+  .stp .sn{font-family:var(--mono); font-weight:700; font-size:12px; width:30px; height:30px; border-radius:9px;
+    display:grid; place-items:center; background:var(--surface-2); border:1.5px solid var(--hair-2); color:var(--ink-2)}
+  .stp.ci .sn{border-color:var(--ci); color:var(--ci-ink); background:var(--ci-tint)}
+  .stp.cfg .sn{border-color:var(--cfg); color:var(--cfg-ink); background:var(--cfg-tint)}
+  .stp.app .sn{border-color:var(--app); color:var(--app-ink); background:var(--app-tint)}
+  .stp.warn .sn{border-color:var(--danger); color:var(--danger-ink); background:var(--danger-tint)}
+  .stp.ok .sn,
+  .stp.fix .sn{border-color:var(--ok); color:var(--ok-ink); background:var(--ok-tint)}
+  .stp .body{padding-top:3px; min-width:0}
+  .stp .sl{font-family:var(--mono); font-weight:650; font-size:13px; color:var(--ink); display:block; margin-bottom:5px}
+  .stp .cmd{font-family:var(--mono); font-size:12.5px; color:var(--ink); background:var(--sunken); border:1px solid var(--hair);
+    border-radius:8px; padding:5px 9px; display:block; margin-bottom:5px; max-width:100%; overflow-x:auto; white-space:pre}
+  .stp .res{font-size:14px; color:var(--ink-2); line-height:1.5}
+  .stp .res .bad{color:var(--danger-ink); font-weight:650; font-family:var(--mono)}
+  .stp .res .good{color:var(--ok-ink); font-weight:650; font-family:var(--mono)}
+  .stp .res .warm{color:var(--ci-ink); font-weight:650; font-family:var(--mono)}
+  .stp.gate{border:1.5px solid var(--ci-line); background:var(--ci-tint); border-radius:14px; padding:12px; margin:3px 0}
+  .stp.gate .sn{background:var(--ci-ink); color:var(--on-accent); border-color:var(--ci-ink)}
+  .stp.handoff{border:1.5px solid var(--cfg-line); background:var(--cfg-tint); border-radius:14px; padding:12px}
+  .stp.handoff .sn{background:var(--cfg-ink); color:var(--on-accent); border-color:var(--cfg-ink)}
+  .stp.handoff .cmd{background:var(--surface); border-color:var(--cfg-line)}
+  .stp.gate .cmd{background:var(--surface); border-color:var(--ci-line)}
+  .cut{display:flex; align-items:center; gap:12px; margin:14px 0 6px}
+  .cut::before,.cut::after{content:""; height:1.5px; background:var(--cfg-line); flex:1}
+  .cut span{font-family:var(--mono); font-weight:700; font-size:11.5px; letter-spacing:.07em; text-transform:uppercase;
+    color:var(--on-accent); background:var(--cfg-ink); padding:5px 11px; border-radius:999px; text-align:center}
+  .verdict{margin-top:6px; padding:13px 15px; border-radius:11px; background:var(--ink); color:var(--paper); font-size:14.5px; line-height:1.5}
+  .verdict b{color:var(--on-ink)}
+  .verdict.bad b{color:var(--on-ink-bad)}
+  .verdict.warm b{color:var(--on-ink-warm)}
+  .verdict.good b{color:var(--on-ink-good)}
+
+  /* ---- alert / note ---- */
+  .alert{margin-top:16px; padding:14px 16px; border-radius:12px; border-left:4px solid var(--danger);
+    background:var(--danger-tint); color:var(--ink); font-size:14.5px; line-height:1.5}
+  .alert b{color:var(--danger-ink)}
+  .alert ul{margin:9px 0 0; padding-left:18px; display:grid; gap:6px}
+  .alert li{font-size:14px; color:var(--ink-2); line-height:1.45}
+  .note{margin-top:16px; padding:14px 16px; border-radius:12px; border-left:4px solid var(--app);
+    background:var(--app-tint); color:var(--ink); font-size:14.5px; line-height:1.5}
+  .note b{color:var(--app-ink)}
+  .note.cfg{border-left-color:var(--cfg); background:var(--cfg-tint)} .note.cfg b{color:var(--cfg-ink)}
+  .note.ci{border-left-color:var(--ci); background:var(--ci-tint)} .note.ci b{color:var(--ci-ink)}
+  .note.ok{border-left-color:var(--ok); background:var(--ok-tint)} .note.ok b{color:var(--ok-ink)}
+  .subtle{margin-top:12px; font-size:13px; color:var(--muted); line-height:1.5}
+  .subtle code, .subtle .mono{font-family:var(--mono); color:var(--ink-2)}
+
+  /* ---- summary table + cold quote ---- */
+  .tw{overflow-x:auto; border:1px solid var(--hair-2); border-radius:13px}
+  table.sum{border-collapse:collapse; width:100%; min-width:600px; font-size:14.5px}
+  table.sum th,table.sum td{text-align:left; padding:12px 15px; border-bottom:1px solid var(--hair); vertical-align:top}
+  table.sum thead th{font-family:var(--mono); font-size:11px; letter-spacing:.07em; text-transform:uppercase; color:var(--ink-2); background:var(--surface-2)}
+  table.sum thead th.a{color:var(--app-ink)} table.sum thead th.c{color:var(--cfg-ink)}
+  table.sum thead th.i{color:var(--ci-ink)}  table.sum thead th.o{color:var(--ok-ink)}
+  table.sum thead th.b{color:var(--danger-ink)}
+  table.sum tbody tr:last-child td{border-bottom:0}
+  table.sum td:first-child{font-family:var(--mono); font-weight:650; color:var(--ink-2); white-space:nowrap}
+  table.sum td.a{color:var(--app-ink)} table.sum td.c{color:var(--cfg-ink)}
+  table.sum td.i{color:var(--ci-ink)}  table.sum td.o{color:var(--ok-ink)} table.sum td.b{color:var(--danger-ink)}
+  table.sum tbody tr.hit td:first-child{color:var(--ok-ink)}
+  /* long-symptom variant (troubleshooting): first column must wrap */
+  table.sum.wrap1 td:first-child{white-space:normal; overflow-wrap:anywhere; color:var(--danger-ink); min-width:190px}
+  table.sum.wrap1{min-width:760px}
+  .cold{margin-top:16px; padding:20px 22px; border-radius:14px; background:var(--ink); color:var(--paper); box-shadow:var(--shadow)}
+  .cold .cl{font-family:var(--mono); font-size:11px; letter-spacing:.13em; text-transform:uppercase; opacity:.65; margin-bottom:8px}
+  .cold .cq{font-size:clamp(15px,2.3vw,18px); line-height:1.55}
+  .cold .cq b{color:var(--on-ink)}
+  .cold .cq b.g{color:var(--on-ink-good)} .cold .cq b.w{color:var(--on-ink-warm)} .cold .cq b.r{color:var(--on-ink-bad)}
+
+  /* ============================ PROCEDURAL COMPONENTS ============================ */
+
+  /* ---- breadcrumb: the click path through GitHub's menus ---- */
+  .crumb{display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:11px 14px; border-radius:11px;
+    background:var(--sunken); border:1px solid var(--hair); font-family:var(--mono); font-size:12.5px;
+    color:var(--ink-2); line-height:1.8; min-width:0}
+  .crumb .sep{color:var(--faint); font-weight:700}
+  .crumb .hop{color:var(--ink-2); overflow-wrap:anywhere}
+  .crumb .end{color:var(--on-accent); background:var(--ink); padding:3px 9px; border-radius:7px;
+    font-weight:700; overflow-wrap:anywhere}
+  .crumb.ci .end{background:var(--ci-ink)} .crumb.app .end{background:var(--app-ink)}
+  .crumb.cfg .end{background:var(--cfg-ink)} .crumb.ok .end{background:var(--ok-ink)}
+  .crumb.ci{border-color:var(--ci-line)} .crumb.app{border-color:var(--app-line)}
+  .crumb.cfg{border-color:var(--cfg-line)} .crumb.ok{border-color:var(--ok-line)}
+
+  /* ---- a screen, drawn: the page you are looking at ---- */
+  .screen{border:1.5px solid var(--hair-2); border-radius:14px; background:var(--surface);
+    overflow:hidden; box-shadow:var(--shadow); min-width:0; display:flex; flex-direction:column}
+  .screen.app{border-color:var(--app-line)} .screen.cfg{border-color:var(--cfg-line)}
+  .screen.ci{border-color:var(--ci-line)}   .screen.ok{border-color:var(--ok-line)}
+  .screen.bad{border-color:var(--danger-line)}
+  .screen-bar{display:flex; align-items:center; gap:10px; padding:8px 13px; background:var(--sunken);
+    border-bottom:1px solid var(--hair); min-width:0}
+  .screen-bar .dots{display:flex; gap:5px; flex:0 0 auto}
+  .screen-bar .dots i{width:9px; height:9px; border-radius:50%; background:var(--hair-2); display:block}
+  .screen-bar .url{font-family:var(--mono); font-size:11.5px; color:var(--muted); background:var(--surface);
+    border:1px solid var(--hair); border-radius:999px; padding:3px 11px; flex:1 1 auto; min-width:0;
+    overflow-x:auto; white-space:nowrap}
+  .screen-body{padding:clamp(13px,2vw,18px); display:grid; gap:13px; min-width:0}
+  .screen-t{font-family:var(--mono); font-weight:700; font-size:13.5px; color:var(--ink);
+    display:flex; align-items:center; gap:8px; flex-wrap:wrap; overflow-wrap:anywhere}
+  .screen-t .sub{font-family:var(--sans); font-weight:400; font-size:12.5px; color:var(--muted); font-style:italic}
+  .screen-sec{font-family:var(--mono); font-size:10.5px; letter-spacing:.07em; text-transform:uppercase;
+    font-weight:700; color:var(--muted); border-top:1px solid var(--hair); padding-top:11px}
+  .screen-sec:first-child{border-top:0; padding-top:0}
+
+  /* ---- a field, drawn: label + the thing you type ---- */
+  .fld{display:grid; gap:6px; min-width:0}
+  .fld .lab{font-size:12.5px; font-weight:700; color:var(--ink-2)}
+  .fld .lab .req{color:var(--danger-ink)}
+  .fld .inp{font-family:var(--mono); font-size:13px; color:var(--ink); background:var(--surface-2);
+    border:1.5px solid var(--hair-2); border-radius:9px; padding:8px 11px; display:block;
+    max-width:100%; overflow-x:auto; white-space:nowrap}
+  .fld .inp.ph{color:var(--faint)}
+  .fld .inp.typed{border-color:var(--app); background:var(--app-tint); color:var(--app-ink); font-weight:700}
+  .fld .inp.typed.ci{border-color:var(--ci); background:var(--ci-tint); color:var(--ci-ink)}
+  .fld .inp.typed.cfg{border-color:var(--cfg); background:var(--cfg-tint); color:var(--cfg-ink)}
+  .fld .inp.typed.ok{border-color:var(--ok); background:var(--ok-tint); color:var(--ok-ink)}
+  .fld .hint{font-size:12px; color:var(--muted); line-height:1.45}
+  .fld .hint b{color:var(--ink-2)}
+
+  /* ---- radio / dropdown options, drawn: the one you pick and the one you must not ---- */
+  .opts{display:grid; gap:8px; min-width:0}
+  .opt{display:grid; grid-template-columns:18px minmax(0,1fr); gap:11px; align-items:start;
+    padding:10px 13px; border:1.5px solid var(--hair-2); border-radius:11px; background:var(--surface-2); min-width:0}
+  .opt .rd{width:16px; height:16px; border-radius:50%; border:2px solid var(--hair-2); margin-top:3px; flex:0 0 auto}
+  .opt .ol{font-size:13.5px; color:var(--ink-2); min-width:0; line-height:1.45}
+  .opt .ol b{font-family:var(--mono); font-size:13px; color:var(--ink); overflow-wrap:anywhere}
+  /* --ink-2, not --muted: .os sits on the accent TINTS when picked/wrong, where --muted lands ~4.3:1 */
+  .opt .os{display:block; font-size:12px; color:var(--ink-2); margin-top:4px; line-height:1.45}
+  .opt.pick{border-color:var(--ci); background:var(--ci-tint)}
+  .opt.pick .rd{border-color:var(--ci-ink); background:var(--ci-ink); box-shadow:inset 0 0 0 3px var(--ci-tint)}
+  .opt.pick .ol b{color:var(--ci-ink)}
+  .opt.pick.ok{border-color:var(--ok); background:var(--ok-tint)}
+  .opt.pick.ok .rd{border-color:var(--ok-ink); background:var(--ok-ink); box-shadow:inset 0 0 0 3px var(--ok-tint)}
+  .opt.pick.ok .ol b{color:var(--ok-ink)}
+  .opt.wrong{border-color:var(--danger-line); background:var(--danger-tint)}
+  .opt.wrong .ol b{color:var(--danger-ink)}
+  .opt.wrong .rd{border-color:var(--danger-line)}
+  .opt .tick{font-family:var(--mono); font-weight:700; font-size:10.5px; letter-spacing:.05em;
+    padding:2px 7px; border-radius:6px; color:var(--on-accent); background:var(--ci-ink);
+    margin-left:7px; white-space:nowrap; display:inline-block; vertical-align:1px}
+  .opt.pick.ok .tick{background:var(--ok-ink)}
+  .opt.wrong .tick{background:var(--danger-ink)}
+
+  /* ---- buttons, drawn: the thing you actually click ---- */
+  .btnrow{display:flex; flex-wrap:wrap; gap:10px; align-items:center; min-width:0}
+  .btn{display:inline-flex; align-items:center; gap:7px; font-family:var(--mono); font-weight:700; font-size:12.5px;
+    padding:9px 15px; border-radius:9px; color:var(--on-accent); background:var(--ok-ink);
+    border:1.5px solid var(--ok-ink); max-width:100%; overflow-wrap:anywhere; line-height:1.3}
+  .btn.app{background:var(--app-ink); border-color:var(--app-ink)}
+  .btn.cfg{background:var(--cfg-ink); border-color:var(--cfg-ink)}
+  .btn.ci{background:var(--ci-ink); border-color:var(--ci-ink)}
+  .btn.bad{background:var(--danger-ink); border-color:var(--danger-ink)}
+  .btn.ghost{background:var(--surface); color:var(--ink-2); border-color:var(--hair-2)}
+  .btnnote{font-size:12.5px; color:var(--muted); font-style:italic; min-width:0}
+  .btnnote b{color:var(--ink-2); font-style:normal}
+
+  /* ---- reveal (a transform row: this becomes that) ---- */
+  .reveal{display:flex; flex-wrap:wrap; align-items:center; gap:12px; justify-content:center}
+
+  /* ---- expect / verify: what you should SEE, and how you know it worked ---- */
+  .xpv{display:grid; gap:10px; margin-top:14px}
+  .xp{display:grid; grid-template-columns:auto minmax(0,1fr); gap:12px; align-items:start;
+    padding:12px 14px; border-radius:12px; border:1.5px solid var(--hair-2); background:var(--surface-2);
+    font-size:14px; color:var(--ink-2); line-height:1.5; min-width:0}
+  .xp .xl{font-family:var(--mono); font-weight:700; font-size:10.5px; letter-spacing:.07em; text-transform:uppercase;
+    padding:5px 9px; border-radius:7px; color:var(--on-accent); background:var(--ink); white-space:nowrap; flex:0 0 auto}
+  .xp b{color:var(--ink)}
+  .xp .mono{font-family:var(--mono); font-size:13px}
+  .xp.see{border-color:var(--app-line); background:var(--app-tint)}
+  .xp.see .xl{background:var(--app-ink)}
+  .xp.see b{color:var(--app-ink)}
+  .xp.done{border-color:var(--ok-line); background:var(--ok-tint)}
+  .xp.done .xl{background:var(--ok-ink)}
+  .xp.done b{color:var(--ok-ink)}
+  .xp.oops{border-color:var(--danger-line); background:var(--danger-tint)}
+  .xp.oops .xl{background:var(--danger-ink)}
+  .xp.oops b{color:var(--danger-ink)}
+  .xp.wait{border-color:var(--ci-line); background:var(--ci-tint)}
+  .xp.wait .xl{background:var(--ci-ink)}
+  .xp.wait b{color:var(--ci-ink)}
+
+  /* ---- terminal: the command and the output you should get back ---- */
+  .term{border:1.5px solid var(--hair-2); border-radius:12px; background:var(--surface); overflow:hidden; min-width:0}
+  .term.ok{border-color:var(--ok-line)} .term.bad{border-color:var(--danger-line)}
+  .term.ci{border-color:var(--ci-line)} .term.cfg{border-color:var(--cfg-line)} .term.app{border-color:var(--app-line)}
+  .term-h{font-family:var(--mono); font-weight:650; font-size:12px; padding:8px 13px; background:var(--surface-2);
+    color:var(--ink-2); border-bottom:1px solid var(--hair); display:flex; justify-content:space-between;
+    gap:10px; flex-wrap:wrap; overflow-wrap:anywhere}
+  .term-h .tag{font-weight:700; opacity:.8; font-size:10.5px; letter-spacing:.05em}
+  .term.ok .term-h{background:var(--ok-tint); color:var(--ok-ink); border-bottom-color:var(--ok-line)}
+  .term.bad .term-h{background:var(--danger-tint); color:var(--danger-ink); border-bottom-color:var(--danger-line)}
+  .term.ci .term-h{background:var(--ci-tint); color:var(--ci-ink); border-bottom-color:var(--ci-line)}
+  .term.cfg .term-h{background:var(--cfg-tint); color:var(--cfg-ink); border-bottom-color:var(--cfg-line)}
+  .term.app .term-h{background:var(--app-tint); color:var(--app-ink); border-bottom-color:var(--app-line)}
+  .term pre{margin:0; padding:12px 14px; font-family:var(--mono); font-size:12.5px; line-height:1.7;
+    color:var(--ink-2); overflow-x:auto; white-space:pre; tab-size:2}
+  .term pre .p{color:var(--muted)}   /* the $ prompt — --faint only reaches 2.98:1 on --surface */
+  .term pre .cm{color:var(--muted)}
+  .term pre .g{color:var(--ok-ink); font-weight:650}
+  .term pre .r{color:var(--danger-ink); font-weight:650}
+  .term pre .w{color:var(--ci-ink); font-weight:650}
+  .term pre .b{color:var(--app-ink); font-weight:650}
+  .term pre .t{color:var(--cfg-ink); font-weight:650}
+  .term pre .o{color:var(--ink)}
+
+  /* ---- "the four things you create" ---- */
+  .make{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px}
+  .mk1{border:1.5px solid var(--hair-2); border-radius:13px; background:var(--surface-2);
+    padding:15px 13px; text-align:center; min-width:0}
+  .mk1 .ic{font-size:22px; line-height:1; display:block; margin-bottom:8px}
+  .mk1 .nm{font-family:var(--mono); font-weight:700; font-size:12.5px; display:block;
+    overflow-wrap:anywhere; color:var(--ink)}
+  /* .ds/.qt always sit on an accent TINT here, so --ink-2 (not --muted) to clear 4.5:1 in both themes */
+  .mk1 .ds{font-size:12px; color:var(--ink-2); margin-top:6px; line-height:1.45}
+  .mk1 .qt{font-family:var(--mono); font-size:10px; letter-spacing:.07em; text-transform:uppercase;
+    font-weight:700; color:var(--ink-2); display:block; margin-bottom:7px}
+  .mk1.app{border-color:var(--app-line); background:var(--app-tint)} .mk1.app .nm{color:var(--app-ink)}
+  .mk1.cfg{border-color:var(--cfg-line); background:var(--cfg-tint)} .mk1.cfg .nm{color:var(--cfg-ink)}
+  .mk1.ci{border-color:var(--ci-line); background:var(--ci-tint)}    .mk1.ci .nm{color:var(--ci-ink)}
+  .mk1.ok{border-color:var(--ok-line); background:var(--ok-tint)}    .mk1.ok .nm{color:var(--ok-ink)}
+
+  /* ---- "you are here": the setup checklist ---- */
+  .ck{display:grid; gap:9px}
+  .ckrow{display:grid; grid-template-columns:32px minmax(0,1fr) auto; gap:13px; align-items:center;
+    border:1.5px solid var(--hair-2); border-radius:12px; padding:11px 14px; background:var(--surface-2); min-width:0}
+  .ckrow .cn{font-family:var(--mono); font-weight:700; font-size:12px; width:32px; height:32px; border-radius:9px;
+    display:grid; place-items:center; background:var(--surface); border:1.5px solid var(--hair-2); color:var(--ink-2)}
+  .ckrow .ct{font-size:14px; color:var(--ink-2); min-width:0; line-height:1.45}
+  .ckrow .ct b{font-family:var(--mono); font-size:13.5px; color:var(--ink)}
+  .ckrow .cw{font-family:var(--mono); font-size:11px; color:var(--ink-2); white-space:nowrap; text-align:right}
+  .ckrow.app{border-color:var(--app-line); background:var(--app-tint)}
+  .ckrow.app .cn{border-color:var(--app-ink); color:var(--app-ink); background:var(--app-tint)}
+  .ckrow.app .ct b{color:var(--app-ink)}
+  .ckrow.ci{border-color:var(--ci-line); background:var(--ci-tint)}
+  .ckrow.ci .cn{border-color:var(--ci-ink); color:var(--ci-ink); background:var(--ci-tint)}
+  .ckrow.ci .ct b{color:var(--ci-ink)}
+  .ckrow.cfg{border-color:var(--cfg-line); background:var(--cfg-tint)}
+  .ckrow.cfg .cn{border-color:var(--cfg-ink); color:var(--cfg-ink); background:var(--cfg-tint)}
+  .ckrow.cfg .ct b{color:var(--cfg-ink)}
+  .ckrow.ok{border-color:var(--ok-line); background:var(--ok-tint)}
+  .ckrow.ok .cn{border-color:var(--ok-ink); color:var(--ok-ink); background:var(--ok-tint)}
+  .ckrow.ok .ct b{color:var(--ok-ink)}
+
+  /* ---- reach: which repos a credential can actually touch ---- */
+  .reach{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px}
+  .rline{display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:10px;
+    border:1.5px solid var(--hair-2); background:var(--surface); font-family:var(--mono);
+    font-size:12.5px; color:var(--ink-2); margin-top:9px; min-width:0; overflow-wrap:anywhere}
+  .rline .rr{font-weight:700; flex:0 0 auto; font-size:13px}
+  .rline.yes{border-color:var(--ok-line); background:var(--ok-tint); color:var(--ok-ink)}
+  .rline.no{border-color:var(--danger-line); background:var(--danger-tint); color:var(--danger-ink)}
+
+  /* ---- line-by-line explainer for a code block ---- */
+  .lines{display:grid; gap:8px; margin-top:12px}
+  .lrow{display:grid; grid-template-columns:minmax(0,290px) minmax(0,1fr); gap:14px; align-items:start;
+    padding:10px 13px; border:1px solid var(--hair); border-radius:10px; background:var(--surface-2); min-width:0}
+  .lrow .lc{font-family:var(--mono); font-size:12px; color:var(--ink); background:var(--sunken);
+    border:1px solid var(--hair); border-radius:7px; padding:5px 9px; display:block;
+    max-width:100%; overflow-x:auto; white-space:nowrap}
+  .lrow .ld{font-size:13.5px; color:var(--ink-2); line-height:1.5; min-width:0}
+  .lrow .ld b{color:var(--ink)}
+  .lrow.key{border-color:var(--ci-line); background:var(--ci-tint)}
+  .lrow.key .lc{border-color:var(--ci-line); color:var(--ci-ink); background:var(--surface)}
+  .lrow.key .ld b{color:var(--ci-ink)}
+
+  /* ============================ RESPONSIVE / MOTION / PRINT ============================ */
+  @media (max-width:900px){
+    .make{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .lrow{grid-template-columns:minmax(0,1fr); gap:7px}
+  }
+  @media (max-width:820px){
+    .file{grid-template-columns:minmax(0,1fr); gap:4px}
+    .frow{grid-template-columns:minmax(0,1fr); gap:6px}
+    .frow .fk{padding-top:0}
+    .ckrow{grid-template-columns:30px minmax(0,1fr)}
+    .ckrow .cw{grid-column:2; text-align:left}
+  }
+  @media (max-width:640px){
+    .split,.trio{grid-template-columns:minmax(0,1fr)}
+    .cmp{grid-template-columns:minmax(0,1fr)}
+    .reach{grid-template-columns:minmax(0,1fr)}
+    .make{grid-template-columns:minmax(0,1fr)}
+    .flow{flex-direction:column; align-items:stretch}
+    .flow.rev{flex-direction:column}
+    .arr{flex-direction:row; justify-content:center; padding:2px 0}
+    .arr .ag::before,.arr.back .ag::before,.arr.up .ag::before{content:"\2193"}
+    .arr.wide .al{max-width:100%}
+    .stp{grid-template-columns:26px minmax(0,1fr); gap:9px}
+    .xp{grid-template-columns:minmax(0,1fr)}
+    .xp .xl{justify-self:start}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important; scroll-behavior:auto!important}}
+  @media print{
+    .bar{display:none} html{scroll-padding-top:0}
+    body{background:#fff; color:#000; font-size:11pt}
+    .dfig{break-inside:avoid; box-shadow:none; border:1px solid #bbb; page-break-inside:avoid}
+    .cold,.verdict,.crumb .end,.btn,.xp .xl,.cut span{-webkit-print-color-adjust:exact; print-color-adjust:exact}
+  }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="bar-in">
+    <span class="brand">SETUP · <span class="l">step by step</span></span>
+    <nav class="idx" id="idx" aria-label="Jump to step">
+      <a href="#s1" title="The map — what you are about to build"><span class="n">1</span></a>
+      <a href="#s2" title="Step 1 — create the two repos"><span class="n">2</span></a>
+      <a href="#s3" title="Step 2 — why you need a token at all"><span class="n">3</span></a>
+      <a href="#s4" title="Step 3 — create the fine-grained token"><span class="n">4</span></a>
+      <a href="#s5" title="Step 4 — store it as GITOPS_TOKEN"><span class="n">5</span></a>
+      <a href="#s6" title="Step 5 — how CI actually uses the token"><span class="n">6</span></a>
+      <a href="#s7" title="Step 6 — install Argo CD, point it at your repo"><span class="n">7</span></a>
+      <a href="#s8" title="Step 7 — the first sync, then automation"><span class="n">8</span></a>
+      <a href="#s9" title="Step 8 — prove the loop + troubleshooting"><span class="n">9</span></a>
+    </nav>
+    <button class="tbtn" id="tbtn" aria-label="Toggle theme"><span id="tico">◐</span> <span id="ttxt">Theme</span></button>
+  </div>
+</div>
+
+<div class="deck">
+
+  <!-- ============================ 1 · THE MAP ============================ -->
+  <figure class="dfig" id="s1">
+    <div class="dfig-head"><span class="dfig-num">1</span><h2>The map — what you are about to build</h2><span class="pill read">read first · no clicking</span></div>
+    <div class="dbody">
+
+      <div class="flow">
+        <div class="stage app">
+          <div class="stage-lab">repo you create · 1</div>
+          <div class="obj app">
+            <div class="obj-h"><span class="kind">GitHub</span> notes-application</div>
+            <div class="kv"><span class="k">holds</span><span class="v">the code + ci.yml</span></div>
+            <div class="kv"><span class="k">you do</span><span class="v">git push</span></div>
+          </div>
+          <div class="stage-sub">what to BUILD</div>
+        </div>
+        <div class="arr app"><span class="al">push to main</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="stage ci">
+          <div class="stage-lab">runs by itself</div>
+          <div class="obj ci">
+            <div class="obj-h"><span class="kind">GitHub Actions</span> → GHCR</div>
+            <div class="kv"><span class="k">builds</span><span class="v">the image</span></div>
+            <div class="kv"><span class="k">publishes</span><span class="v warm">ghcr.io/<wbr>you/<wbr>notes-application:&lt;sha&gt;</span></div>
+          </div>
+          <div class="stage-sub">build · smoke-test · push</div>
+        </div>
+        <div class="arr cfg wide"><span class="al">CI commits the new tag — needs the token you create</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="stage cfg">
+          <div class="stage-lab">repo you create · 2</div>
+          <div class="obj cfg">
+            <div class="obj-h"><span class="kind">GitHub</span> notes-gitops</div>
+            <div class="kv"><span class="k">holds</span><span class="v">deployment.yaml</span></div>
+            <div class="kv"><span class="k">changed by</span><span class="v new">ci-bot</span></div>
+          </div>
+          <div class="stage-sub">what to RUN</div>
+        </div>
+        <div class="arr back ok"><span class="al">Argo CD pulls</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="stage ok">
+          <div class="stage-lab">already on your laptop</div>
+          <div class="obj ok">
+            <div class="obj-h">Argo CD ⟳ <span class="kind">kind-local-cluster</span></div>
+            <div class="kv"><span class="k">watches</span><span class="v">apps/notes-api</span></div>
+            <div class="kv"><span class="k">result</span><span class="v good">your app, running</span></div>
+          </div>
+          <div class="stage-sub">the cluster you already have</div>
+        </div>
+      </div>
+
+      <p class="ana" style="text-align:center; border:0; margin-top:16px">the arrows are all automatic. <b>Everything you do in this runbook is creating the four things below</b> — after that you never touch any of it again.</p>
+
+      <div class="make" style="margin-top:6px">
+        <div class="mk1 app">
+          <span class="qt">thing 1 · a repo</span>
+          <span class="ic" aria-hidden="true">📁</span>
+          <span class="nm">notes-application</span>
+          <div class="ds">from a template. Holds the app and the pipeline.</div>
+        </div>
+        <div class="mk1 cfg">
+          <span class="qt">thing 2 · a repo</span>
+          <span class="ic" aria-hidden="true">📁</span>
+          <span class="nm">notes-gitops</span>
+          <div class="ds">from a template. Holds the YAML the cluster runs.</div>
+        </div>
+        <div class="mk1 ci">
+          <span class="qt">thing 3 · a token</span>
+          <span class="ic" aria-hidden="true">🔑</span>
+          <span class="nm">GITOPS_TOKEN</span>
+          <div class="ds">one fine-grained PAT, saved as a secret in repo 1.</div>
+        </div>
+        <div class="mk1 ok">
+          <span class="qt">thing 4 · an object</span>
+          <span class="ic" aria-hidden="true">📡</span>
+          <span class="nm">Application</span>
+          <div class="ds">one <span class="mono">kubectl apply</span>. Tells Argo CD which folder to watch.</div>
+        </div>
+      </div>
+
+      <div class="screen-sec" style="margin-top:22px; border-top:1px solid var(--hair); padding-top:16px">You are here · the five things you actually do</div>
+      <div class="ck" style="margin-top:11px">
+        <div class="ckrow app">
+          <div class="cn">1</div>
+          <div class="ct"><b>Create the two repos</b> — “Use this template”, exact names, Public</div>
+          <div class="cw">fig 2 · ~3 min</div>
+        </div>
+        <div class="ckrow ci">
+          <div class="cn">2</div>
+          <div class="ct"><b>Create the fine-grained token</b> — scoped to <span class="mono">notes-gitops</span>, Contents: Read and write</div>
+          <div class="cw">fig 4 · ~4 min</div>
+        </div>
+        <div class="ckrow ci">
+          <div class="cn">3</div>
+          <div class="ct"><b>Save it as the secret <span class="mono">GITOPS_TOKEN</span></b> in <span class="mono">notes-application</span></div>
+          <div class="cw">fig 5 · ~1 min</div>
+        </div>
+        <div class="ckrow ok">
+          <div class="cn">4</div>
+          <div class="ct"><b>Install Argo CD and apply the Application</b> — after editing one <span class="mono">repoURL</span> line</div>
+          <div class="cw">fig 7 · ~5 min</div>
+        </div>
+        <div class="ckrow ok">
+          <div class="cn">5</div>
+          <div class="ct"><b>Sync once by hand, then turn automation on</b></div>
+          <div class="cw">fig 8 · ~3 min</div>
+        </div>
+      </div>
+      <p class="subtle">Figures <b>3</b> and <b>6</b> have nothing to click — they explain the token before and after you make it, and they are the two pages that stop the whole thing from feeling like magic. Figure <b>9</b> is the proof that all five worked, plus the table to read when one of them didn&rsquo;t.</p>
+
+      <div class="note ok"><b>Before you start, check you have these.</b> A kind cluster up (<span class="mono">bash cluster/create-cluster.sh</span>, context <span class="mono">kind-local-cluster</span>), Docker running, <span class="mono">git</span>, and a GitHub account you can log into. Everything else in this runbook you are about to create. Total time is about <b>15 minutes</b>, most of it waiting for Argo CD&rsquo;s images to pull.</div>
+
+      <p class="dfig-cap">Keep this figure in mind as the shape of the day: <b>two repos, one token, one Application</b>. If a later step confuses you, the question to ask is “which of those four am I making right now, and which arrow does it turn on?” Nothing else in the setup is a decision — the names, the branch and the folder paths are all fixed, and the pipeline finds them <b>by name</b>.</p>
+    </div>
+  </figure>
+
+  <!-- ============================ 2 · STEP 1 — THE TWO REPOS ============================ -->
+  <figure class="dfig" id="s2">
+    <div class="dfig-head"><span class="dfig-num">2</span><h2>Step 1 — create the two repos</h2><span class="pill do">do this · ~3 min</span></div>
+    <div class="dbody">
+
+      <div class="crumb app">
+        <span class="hop">open the template repo</span><span class="sep">›</span>
+        <span class="hop">green button, top right</span><span class="sep">›</span>
+        <span class="end">Use this template</span><span class="sep">›</span>
+        <span class="end">Create a new repository</span>
+      </div>
+
+      <div class="split" style="margin-top:16px">
+        <div class="screen app">
+          <div class="screen-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="url">github.com/SohamKaralkar/notes-application</span></div>
+          <div class="screen-body">
+            <div class="screen-t">📁 SohamKaralkar / notes-application <span class="sub">Public template</span></div>
+            <div class="btnrow">
+              <span class="btn">▾ Use this template</span>
+              <span class="btnnote">the green button. Its menu has one useful item: <b>Create a new repository</b>.</span>
+            </div>
+            <div class="screen-sec">then, on the form that opens</div>
+            <div class="fld">
+              <span class="lab">Repository name <span class="req">*</span></span>
+              <span class="inp typed">notes-application</span>
+              <span class="hint">Exactly this. Lowercase, one hyphen, no suffix — <b>not</b> <span class="mono">notes-application-1</span>.</span>
+            </div>
+            <div class="opts">
+              <div class="opt pick ok"><span class="rd" aria-hidden="true"></span><span class="ol"><b>Public</b><span class="tick">PICK THIS</span><span class="os">Your kind cluster pulls the image anonymously. Public here keeps the GHCR package public too.</span></span></div>
+              <div class="opt"><span class="rd" aria-hidden="true"></span><span class="ol"><b>Private</b><span class="os">Works, but you will spend figure 9 fighting <span class="mono">ImagePullBackOff</span>.</span></span></div>
+            </div>
+            <div class="btnrow"><span class="btn app">Create repository</span></div>
+          </div>
+        </div>
+
+        <div class="screen cfg">
+          <div class="screen-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="url">github.com/SohamKaralkar/notes-gitops</span></div>
+          <div class="screen-body">
+            <div class="screen-t">📁 SohamKaralkar / notes-gitops <span class="sub">Public template</span></div>
+            <div class="btnrow">
+              <span class="btn">▾ Use this template</span>
+              <span class="btnnote">same button, same menu item — do the whole thing twice.</span>
+            </div>
+            <div class="screen-sec">then, on the form that opens</div>
+            <div class="fld">
+              <span class="lab">Repository name <span class="req">*</span></span>
+              <span class="inp typed cfg">notes-gitops</span>
+              <span class="hint">Exactly this too. <b>The pipeline finds this repo by its name</b> — see <span class="mono">GITOPS_REPO: notes-gitops</span> in figure 6.</span>
+            </div>
+            <div class="opts">
+              <div class="opt pick ok"><span class="rd" aria-hidden="true"></span><span class="ol"><b>Public</b><span class="tick">PICK THIS</span><span class="os">Argo CD clones this repo with no credentials. Private means “repository not found” in figure 7.</span></span></div>
+              <div class="opt"><span class="rd" aria-hidden="true"></span><span class="ol"><b>Private</b><span class="os">Needs repo credentials configured in Argo CD. Not in this lab.</span></span></div>
+            </div>
+            <div class="btnrow"><span class="btn cfg">Create repository</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="alert">
+        <b>“Use this template”, NOT “Fork”.</b> They look like the same thing and they are not:
+        <ul>
+          <li><b>Template</b> → the new repo starts with <b>Actions ENABLED</b>. Push a commit and CI runs immediately.</li>
+          <li><b>Fork</b> → the new repo has <b>Actions DISABLED</b> behind a yellow banner (“Workflows aren&rsquo;t being run on this forked repository”). You push, nothing happens, and you spend twenty minutes wondering why the Actions tab is empty.</li>
+          <li>A fork also keeps a permanent link to the upstream repo and starts with its whole commit history. A template gives you a clean, independent repo with a single initial commit — which is what you want, because <b>this repo&rsquo;s git log is about to become your own deploy story</b>.</li>
+        </ul>
+        If you already forked: delete the fork and redo it from the template. It is faster than enabling Actions and hunting the differences.
+      </div>
+
+      <div class="xpv">
+        <div class="xp see"><span class="xl">you should see</span><div>Two repos under <b>your own</b> username: <span class="mono">github.com/&lt;you&gt;/notes-application</span> and <span class="mono">github.com/&lt;you&gt;/notes-gitops</span>. Each shows <b>“generated from …”</b> under the name, not “forked from …”.</div></div>
+        <div class="xp done"><span class="xl">it worked when</span><div>Opening <span class="mono">notes-application</span> → the <b>Actions</b> tab lists a workflow called <span class="mono">ci</span> with <b>no yellow banner</b> above it. That banner&rsquo;s absence is the whole reason for the warning above.</div></div>
+      </div>
+
+      <p class="subtle">Clone them both while you are here — you will need them in figures 7 and 9:<br>
+      <span class="mono">git clone https://github.com/&lt;you&gt;/notes-gitops.git ~/notes-gitops</span><br>
+      <span class="mono">git clone https://github.com/&lt;you&gt;/notes-application.git ~/notes-application</span></p>
+
+      <p class="dfig-cap">Two repos, two clicks each, and the names are not negotiable: <b><span class="mono">notes-application</span></b> and <b><span class="mono">notes-gitops</span></b>. The pipeline resolves the second repo as <span class="mono">${{ github.repository_owner }}/notes-gitops</span> — your username plus a hard-coded name — so a typo here surfaces four figures later as a checkout failure with no obvious cause. Get these right and everything downstream is just filling in one token.</p>
+    </div>
+  </figure>
+
+  <!-- ============================ 3 · STEP 2 — WHY A TOKEN ============================ -->
+  <figure class="dfig" id="s3">
+    <div class="dfig-head"><span class="dfig-num">3</span><h2>Step 2 — why you need a token at all</h2><span class="pill read">read this · no clicking</span></div>
+    <div class="dbody">
+
+      <div class="reach">
+        <div class="pane ci">
+          <div class="pane-h"><span class="mk">🔑</span> GITHUB_TOKEN — free, automatic, local</div>
+          <ul>
+            <li>GitHub hands <b>every workflow run</b> one of these. You never create it, never store it, and it expires when the job ends.</li>
+            <li>Your <span class="mono">ci.yml</span> already uses it — to log in to GHCR and push the image.</li>
+            <li>Its reach is fixed: <b>the repo the workflow is running in</b>. Nothing else, ever, no setting.</li>
+          </ul>
+          <div class="rline yes"><span class="rr">✓</span> <span>notes-application &nbsp;— can read and push here</span></div>
+          <div class="rline no"><span class="rr">✗</span> <span>notes-gitops &nbsp;— cannot even clone it</span></div>
+          <span class="stamp" style="margin-top:12px">opens its own front door only</span>
+        </div>
+        <div class="pane cfg">
+          <div class="pane-h"><span class="mk">🗝</span> GITOPS_TOKEN — the one you cut</div>
+          <ul>
+            <li>A <b>fine-grained personal access token</b>, made by hand, once, in figure 4.</li>
+            <li>You choose its reach: <b>only <span class="mono">notes-gitops</span></b>, and only <b>Contents: Read and write</b> there.</li>
+            <li>It lives as a repository <b>secret</b> in <span class="mono">notes-application</span>, where the workflow can read it and a log cannot print it.</li>
+          </ul>
+          <div class="rline no"><span class="rr">✗</span> <span>notes-application &nbsp;— not in its list</span></div>
+          <div class="rline yes"><span class="rr">✓</span> <span>notes-gitops &nbsp;— clone, commit, push</span></div>
+          <span class="stamp" style="margin-top:12px">opens one door, next door</span>
+        </div>
+      </div>
+
+      <div class="reveal" style="margin-top:20px">
+        <div class="obj app" style="flex:1 1 240px">
+          <div class="obj-h"><span class="kind">the workflow runs in</span> notes-application</div>
+          <div class="kv"><span class="k">step 5</span><span class="v good">docker login ghcr.io ✓</span></div>
+          <div class="kv"><span class="k">using</span><span class="v warm">GITHUB_TOKEN</span></div>
+        </div>
+        <div class="arr bad wide"><span class="al">same token, different repo — <b>403</b></span><span class="ag" aria-hidden="true"></span></div>
+        <div class="obj bad" style="flex:1 1 240px">
+          <div class="obj-h"><span class="kind">but it must write to</span> notes-gitops</div>
+          <div class="kv"><span class="k">step 7</span><span class="v drift">git clone ✗ not found</span></div>
+          <div class="kv"><span class="k">needs</span><span class="v new">GITOPS_TOKEN</span></div>
+        </div>
+      </div>
+
+      <div class="note ci"><b>Anchor: a key cut for exactly one door.</b> The caretaker does not get the master key for the building — they get a key that opens the store cupboard, and only the store cupboard. If it goes missing you re-cut <em>one</em> lock and go back to work. That is what a fine-grained token is: <b>you name the door before you cut the key</b>. The alternative — a classic token with <span class="mono">repo</span> scope — is the master key, and it can write to every repository you own, forever, from anywhere.</div>
+
+      <div class="verdict warm" style="margin-top:16px">The whole reason this step exists in one sentence: <b>the free token only works on the repo the workflow lives in, and our pipeline&rsquo;s last act is a commit to a different repo</b>. That is not a limitation to route around — it is the boundary that makes the two-repo split safe, and figure 6 shows the four lines of YAML that cross it.</div>
+
+      <p class="dfig-cap">Nothing to click here, and that is deliberate: in a minute you will be on a settings page with about forty checkboxes, and the only way to pick the right two is to already know <b>what the token is for</b>. It is for one job — <b>clone <span class="mono">notes-gitops</span>, change one line, push</b>. Every permission that does not serve that sentence is a permission you should not grant.</p>
+    </div>
+  </figure>
+
+  <!-- ============================ 4 · STEP 3 — CREATE THE PAT ============================ -->
+  <figure class="dfig" id="s4">
+    <div class="dfig-head"><span class="dfig-num">4</span><h2>Step 3 — create the fine-grained token</h2><span class="pill do">do this · ~4 min</span></div>
+    <div class="dbody">
+
+      <div class="crumb ci">
+        <span class="hop">GitHub</span><span class="sep">›</span>
+        <span class="hop">your avatar → Settings</span><span class="sep">›</span>
+        <span class="hop">Developer settings</span><span class="sep">›</span>
+        <span class="hop">Personal access tokens</span><span class="sep">›</span>
+        <span class="end">Fine-grained tokens</span><span class="sep">›</span>
+        <span class="end">Generate new token</span>
+      </div>
+      <p class="subtle" style="margin-top:9px"><b>Developer settings</b> is the very last item in the left-hand column of your account settings — scroll past Billing, Emails and Notifications. It is not in the repository&rsquo;s settings; it is in <b>your account&rsquo;s</b>. And make sure you land on <b>Fine-grained tokens</b>, not <em>Tokens (classic)</em> — the classic page has no “which repository” question at all, which is exactly the question you came here to answer.</p>
+
+      <div class="screen ci" style="margin-top:16px">
+        <div class="screen-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="url">github.com/settings/personal-access-tokens/new</span></div>
+        <div class="screen-body">
+          <div class="screen-t">🔒 New fine-grained personal access token <span class="sub">three fields matter — the rest can stay as they are</span></div>
+
+          <div class="screen-sec">1 · name it</div>
+          <div class="fld">
+            <span class="lab">Token name <span class="req">*</span></span>
+            <span class="inp typed ci">gitops-deploy</span>
+            <span class="hint">Only ever seen by you, in the token list. Name it after the <b>job</b>, not the repo — six months from now “gitops-deploy” tells you what breaks if you delete it. Expiration: the default (30 days) is fine for the course; note that when it lapses, figure 9&rsquo;s second troubleshooting row is what you will see.</span>
+          </div>
+
+          <div class="screen-sec">2 · which repositories it can touch</div>
+          <div class="fld"><span class="lab">Repository access</span></div>
+          <div class="opts">
+            <div class="opt"><span class="rd" aria-hidden="true"></span><span class="ol"><b>Public repositories</b><span class="os">Read-only. Cannot push. Not enough.</span></span></div>
+            <div class="opt pick"><span class="rd" aria-hidden="true"></span><span class="ol"><b>Only select repositories</b><span class="tick">PICK THIS</span><span class="os">A repo picker appears below. Choose <b>notes-gitops</b> — that one, and nothing else.</span></span></div>
+            <div class="opt wrong"><span class="rd" aria-hidden="true"></span><span class="ol"><b>All repositories</b><span class="tick">NOT THIS</span><span class="os">Works, and hands one CI job write access to everything you own — including repos you make next year. This is the master key.</span></span></div>
+          </div>
+          <div class="fld">
+            <span class="lab">Selected repositories &nbsp;<span style="font-weight:400; color:var(--muted)">(1)</span></span>
+            <span class="inp typed cfg">&lt;you&gt;/notes-gitops</span>
+            <span class="hint">One entry. If <span class="mono">notes-application</span> is also in this list, remove it — the workflow never needs a token for its own repo.</span>
+          </div>
+
+          <div class="screen-sec">3 · what it may do there</div>
+          <div class="fld"><span class="lab">Permissions → Repository permissions</span>
+            <span class="hint">A long alphabetical list of about forty rows, each with an <b>Access</b> dropdown defaulting to <em>No access</em>. Find the row named <b>Contents</b>. Set its dropdown to <b>Read and write</b>. Change nothing else.</span>
+          </div>
+          <div class="opts">
+            <div class="opt pick"><span class="rd" aria-hidden="true"></span><span class="ol"><b>Contents &nbsp;→ &nbsp;Read and write</b><span class="tick">THE ONE</span><span class="os">“Contents” means <b>the files in the repo</b> — its description reads <em>“Repository contents, commits, branches, downloads, releases…”</em>. Read and write = clone it, commit to it, push. That is the entire job.</span></span></div>
+            <div class="opt"><span class="rd" aria-hidden="true"></span><span class="ol"><b>Metadata &nbsp;→ &nbsp;Read-only</b><span class="os">Ticks itself the moment you set Contents, and shows as <b>Mandatory</b> — you cannot untick it. It is how the API answers “does this repo exist?”. Leave it.</span></span></div>
+          </div>
+
+          <div class="btnrow" style="margin-top:4px"><span class="btn ci">Generate token</span><span class="btnnote">at the bottom of the page</span></div>
+        </div>
+      </div>
+
+      <div class="tw" style="margin-top:18px">
+        <table class="sum">
+          <thead><tr><th>Permission</th><th class="i">Access</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr class="hit"><td>Contents</td><td class="i"><b>Read and write</b></td><td>The one you set by hand. Lets the token clone <span class="mono">notes-gitops</span>, rewrite the <span class="mono">image:</span> line, commit and push. <b>This is “write files in the repo”.</b></td></tr>
+            <tr><td>Metadata</td><td>Read-only &nbsp;<span class="st wait">REQUIRED</span></td><td>Added automatically, cannot be removed. Basic repo info — name, visibility, default branch. Harmless, and every fine-grained token has it.</td></tr>
+            <tr><td>everything else</td><td>No access</td><td>Actions, Secrets, Administration, Issues, Pull requests, Webhooks — all forty-odd rows stay untouched. <b>If your summary lists a third permission, you clicked something extra.</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="ana" style="text-align:center; border:0; margin-top:11px">the review panel before you press Generate should read exactly <b>2 permissions</b> on <b>1 repository</b> — if it says more, go back</p>
+
+      <div class="alert">
+        <b>The common mistake: picking Administration instead of Contents.</b> It is the plausible-sounding one — “administration” sounds like the powerful permission, and the powerful permission must be the one that lets you write, right? It is wrong twice over:
+        <ul>
+          <li><b>It grants far too much.</b> <span class="mono">Administration: Read and write</span> covers repository settings, branch protection, collaborators, visibility — and <b>deleting the repository</b>. You are handing a CI job the ability to destroy the repo it is supposed to append one line to.</li>
+          <li><b>And it still does not work.</b> Administration governs the repo&rsquo;s <em>settings</em>, not its <em>files</em>. The git push is refused anyway, so CI fails with the same <span class="mono">403</span> — you have taken on all of the risk and none of the capability.</li>
+        </ul>
+        <b>The permission that means “write files in the repo” is Contents.</b> Say it once, out loud, before you touch the dropdowns. Same trap, other flavours: <span class="mono">Actions</span> (runs workflows, does not write files), <span class="mono">Deployments</span> (GitHub&rsquo;s deployment records, unrelated to ours), <span class="mono">Environments</span> (nothing to do with files at all).
+      </div>
+
+      <div class="xpv">
+        <div class="xp oops"><span class="xl">shown once</span><div>The next screen prints the token — a long string starting <span class="mono">github_pat_…</span> — with a copy button. <b>Copy it now.</b> Leave the page, or reload it, and it is gone forever; GitHub stores a hash, not the value. Losing it costs nothing but a re-do: delete the token and generate another. Keep the tab open until figure 5 is done.</div></div>
+        <div class="xp done"><span class="xl">it worked when</span><div>Your <b>Fine-grained tokens</b> list shows <span class="mono">gitops-deploy</span>, and clicking it shows <b>1 repository</b> selected and <b>2 permissions</b> — <span class="mono">Contents (read/write)</span> and <span class="mono">Metadata (read)</span>. Nothing else.</div></div>
+      </div>
+
+      <p class="dfig-cap">This is the only screen in the whole setup where a wrong click is quiet — you get a token either way, and you find out it was the wrong one four steps later, in a CI log. So spend the extra thirty seconds on the review panel: <b>one repository, two permissions, and the writable one is Contents</b>. Fine-grained tokens exist precisely so that this decision is explicit rather than inherited, and the discipline you are practising here is the ordinary one at work: <b>cut the smallest key that does the job</b>.</p>
+    </div>
+  </figure>
+
+  <!-- ============================ 5 · STEP 4 — STORE THE SECRET ============================ -->
+  <figure class="dfig" id="s5">
+    <div class="dfig-head"><span class="dfig-num">5</span><h2>Step 4 — store it as the secret <span class="mono">GITOPS_TOKEN</span></h2><span class="pill do">do this · ~1 min</span></div>
+    <div class="dbody">
+
+      <div class="crumb app">
+        <span class="hop">your <b class="mono">notes-application</b> repo</span><span class="sep">›</span>
+        <span class="hop">Settings</span><span class="sep">›</span>
+        <span class="hop">Secrets and variables</span><span class="sep">›</span>
+        <span class="end">Actions</span><span class="sep">›</span>
+        <span class="end">New repository secret</span>
+      </div>
+      <p class="subtle" style="margin-top:9px">This is the <b>repository&rsquo;s</b> Settings tab (top of the repo page, next to Insights), not your account settings. Two traps: put it on <span class="mono">notes-application</span>, <b>not</b> <span class="mono">notes-gitops</span> — the secret must live where the workflow runs. And stay on the <b>Secrets</b> tab, not <b>Variables</b>: variables are stored in the clear and shown in logs.</p>
+
+      <div class="split" style="margin-top:16px">
+        <div class="screen ci">
+          <div class="screen-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="url">github.com/&lt;you&gt;/notes-application/settings/secrets/actions/new</span></div>
+          <div class="screen-body">
+            <div class="screen-t">🔒 New secret <span class="sub">two fields, then one button</span></div>
+            <div class="fld">
+              <span class="lab">Name <span class="req">*</span></span>
+              <span class="inp typed ci">GITOPS_TOKEN</span>
+              <span class="hint"><b>Exactly this.</b> Uppercase, one underscore. The workflow asks for it by this literal name and GitHub does not guess — <span class="mono">gitops_token</span> or <span class="mono">GITOPS-TOKEN</span> silently resolves to an empty string.</span>
+            </div>
+            <div class="fld">
+              <span class="lab">Secret <span class="req">*</span></span>
+              <span class="inp typed ci">github_pat_11AB…&nbsp;&nbsp;<span style="opacity:.6">(paste from figure 4)</span></span>
+              <span class="hint">Paste the whole thing. No quotes, no <span class="mono">Bearer</span>, no trailing space or newline — a stray space is a real and very confusing failure.</span>
+            </div>
+            <div class="btnrow"><span class="btn ci">Add secret</span></div>
+          </div>
+        </div>
+
+        <div class="screen ok">
+          <div class="screen-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="url">github.com/&lt;you&gt;/notes-application/settings/secrets/actions</span></div>
+          <div class="screen-body">
+            <div class="screen-t">✅ Repository secrets <span class="sub">what you should see afterwards</span></div>
+            <div class="obj ok">
+              <div class="obj-h"><span class="kind">1 secret</span> Repository secrets</div>
+              <div class="kv"><span class="k">🔑 name</span><span class="v good">GITOPS_TOKEN</span></div>
+              <div class="kv"><span class="k">updated</span><span class="v">now</span></div>
+              <div class="kv"><span class="k">value</span><span class="v drift">— not shown, ever —</span></div>
+            </div>
+            <div class="btnrow">
+              <span class="btn ghost">✎ Update</span>
+              <span class="btn ghost">🗑 Remove</span>
+            </div>
+            <p class="ana" style="border:0; padding-top:4px">Two buttons, and neither of them is <b>Reveal</b>. That is not an oversight — <b>secrets are write-only</b>.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="split" style="margin-top:16px">
+        <div class="pane ci">
+          <div class="pane-h"><span class="mk">→</span> write-only, on purpose</div>
+          <ul>
+            <li>Once saved, <b>nobody can read it back</b> — not you, not a repo admin, not a workflow that tries to print it.</li>
+            <li>If a job echoes the value, Actions replaces it in the log with <span class="mono">***</span>. The masking is automatic.</li>
+            <li>So there is no “check what I pasted” — if you suspect a typo, you <b>replace</b> it (Update), you do not inspect it.</li>
+            <li>Lost the token itself? You cannot recover it from here either. Generate a new one in figure 4 and Update this secret.</li>
+          </ul>
+          <span class="stamp">put in, never taken out</span>
+        </div>
+        <div class="pane app">
+          <div class="pane-h"><span class="mk">✎</span> how the workflow asks for it</div>
+          <div class="doc app" style="border:0; box-shadow:none">
+<pre><span class="k">token:</span> <span class="av">${{ secrets.GITOPS_TOKEN }}</span></pre>
+          </div>
+          <ul>
+            <li><span class="mono">secrets.</span> is the namespace; <span class="mono">GITOPS_TOKEN</span> is the name you just typed — the two strings must match character for character.</li>
+            <li>GitHub substitutes the value <b>into the runner</b> at the moment that step executes, and nowhere else.</li>
+            <li>Get the name wrong and there is no error at this line. The expression evaluates to <b>empty</b>, the checkout runs unauthenticated, and it fails later with <span class="mono">Repository not found</span>.</li>
+          </ul>
+          <span class="stamp">one name, two places</span>
+        </div>
+      </div>
+
+      <div class="xpv">
+        <div class="xp done"><span class="xl">it worked when</span><div>The Actions secrets page of <span class="mono">notes-application</span> lists <b>exactly one</b> secret named <span class="mono">GITOPS_TOKEN</span>, updated seconds ago. That is the whole check available to you — and it is enough, because <b>the real test is figure 9</b>, where CI either checks out the other repo or does not.</div></div>
+      </div>
+
+      <div class="note ci"><b>Anchor: a post box.</b> You can put a letter in from the street and you can replace what you posted by posting again, but there is no way to reach back through the slot and read what is inside. The workflow is the only thing with a key to the back, and it opens the box for exactly one step. <b>That asymmetry is the entire security value of a secret</b> — a leaked screenshot of this settings page tells an attacker the token&rsquo;s <em>name</em> and nothing more.</div>
+
+      <p class="dfig-cap">Two strings had to match and you have now typed both: the secret&rsquo;s name here, and <span class="mono">secrets.GITOPS_TOKEN</span> in the workflow. That is the last piece of manual credential work in the entire pipeline — from here on nothing you build ever holds a password, and in particular <b>nothing outside your cluster is ever given a way in</b>. Figure 6 shows the four lines that spend this token, then you are done with GitHub&rsquo;s settings pages for good.</p>
+    </div>
+  </figure>
+
+  <!-- ============================ 6 · STEP 5 — HOW CI USES IT ============================ -->
+  <figure class="dfig" id="s6">
+    <div class="dfig-head"><span class="dfig-num">6</span><h2>Step 5 — how CI actually <em>uses</em> the token</h2><span class="pill read">read this · no clicking</span></div>
+    <div class="dbody">
+
+      <p class="subtle" style="margin-top:0">These are the last two steps of <span class="mono">notes-application/.github/workflows/ci.yml</span>, exactly as they ship. Everything before them is ordinary CI — checkout, build, smoke-test, <span class="mono">docker push</span>. These two are the handoff, and they are the reason figures 3–5 existed. The three names in <span class="mono">env:</span> at the top of the file are <span class="mono">IMAGE_NAME: notes-application</span>, <span class="mono">GITOPS_REPO: notes-gitops</span> and <span class="mono">MANIFEST: apps/notes-api/deployment.yaml</span>.</p>
+
+      <div class="split" style="margin-top:16px">
+        <div>
+          <div class="doc cfg">
+            <div class="doc-h"><span>step 7 · Check out the GitOps repo</span><span class="tag">A SECOND CLONE</span></div>
+<pre>- <span class="k">name:</span> Check out the GitOps repo
+  <span class="k">uses:</span> actions/checkout@v4
+  <span class="k">with:</span>
+    <span class="k">repository:</span> <span class="cv">${{ github.repository_owner }}/${{ env.GITOPS_REPO }}</span>
+    <span class="k">token:</span> <span class="iv">${{ secrets.GITOPS_TOKEN }}</span>
+    <span class="k">path:</span> <span class="cv">gitops</span></pre>
+          </div>
+          <div class="lines">
+            <div class="lrow"><span class="lc">uses: actions/checkout@v4</span><span class="ld">The <b>same action</b> that cloned this repo in step 1. Used a second time in one job — which is legal, and the trick that makes the whole pattern work.</span></div>
+            <div class="lrow"><span class="lc">repository: …/${{ env.GITOPS_REPO }}</span><span class="ld">Without this, checkout clones <b>the repo the workflow is in</b>. With it, it clones <span class="mono">&lt;your-username&gt;/notes-gitops</span> — <b>your</b> owner, resolved at runtime, so nothing is hard-coded to one student.</span></div>
+            <div class="lrow key"><span class="lc">token: ${{ secrets.GITOPS_TOKEN }}</span><span class="ld"><b>The only line in the file that spends your token.</b> Omit it and checkout falls back to <span class="mono">GITHUB_TOKEN</span>, which has no reach into this repo — hence <span class="mono">Repository not found</span>. The token is also saved into the clone&rsquo;s git config, which is why the <span class="mono">git push</span> in the next step needs no credentials of its own.</span></div>
+            <div class="lrow"><span class="lc">path: gitops</span><span class="ld">Clone into the subfolder <span class="mono">gitops/</span> instead of the workspace root, so it does not overwrite the app checkout. Both repos now sit side by side on the runner.</span></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="doc ok">
+            <div class="doc-h"><span>step 8 · Write the new image tag</span><span class="tag">THIS COMMIT IS THE DEPLOY</span></div>
+<pre>- <span class="k">name:</span> Write the new image tag into the GitOps repo
+  <span class="k">working-directory:</span> <span class="cv">gitops</span>
+  <span class="k">run:</span> |
+    sed -i -E "s#(image: )ghcr\.io/.*#\1${IMAGE}:${GITHUB_SHA}#" "$MANIFEST"
+    git config user.name  <span class="ov">"ci-bot"</span>
+    git config user.email <span class="ov">"ci-bot@users.noreply.github.com"</span>
+    git add "$MANIFEST"
+    <span class="k">if</span> git diff --cached --quiet; <span class="k">then</span>
+      echo "image tag unchanged — nothing to deploy"; exit 0
+    <span class="k">fi</span>
+    git commit -m <span class="ov">"deploy ${IMAGE_NAME}:${GITHUB_SHA}"</span>
+    git push</pre>
+          </div>
+          <div class="lines">
+            <div class="lrow"><span class="lc">working-directory: gitops</span><span class="ld">Everything below runs <b>inside the second clone</b>. Forget this and the <span class="mono">sed</span> edits a file that isn&rsquo;t there.</span></div>
+            <div class="lrow key"><span class="lc">sed -i -E "s#(image: )ghcr\.io/.*#…"</span><span class="ld">Finds the one line starting <span class="mono">image: ghcr.io/</span> in <span class="mono">apps/notes-api/deployment.yaml</span> and rewrites it to <b>your</b> new image at <b>this</b> commit&rsquo;s SHA. It matches any ghcr.io image, which is how the shipped manifest (pointing at the course&rsquo;s public image) becomes yours on the first run. Replicas, ports and probes are untouched.</span></div>
+            <div class="lrow"><span class="lc">git config user.name "ci-bot"</span><span class="ld">Gives the commit an author. In <span class="mono">notes-gitops</span>&rsquo;s history, <b>ci-bot means “a deploy”</b> and your own name means “someone changed the config”. Two kinds of change, visibly different.</span></div>
+            <div class="lrow"><span class="lc">if git diff --cached --quiet; then …</span><span class="ld">Did the <span class="mono">sed</span> actually change anything? If not, print <b>“image tag unchanged — nothing to deploy”</b> and exit cleanly. <b>No empty commits</b>, so every line of that repo&rsquo;s log is a real release.</span></div>
+            <div class="lrow key"><span class="lc">git commit -m "deploy …" &amp;&amp; git push</span><span class="ld"><b>This commit IS the deploy.</b> Its title is <span class="mono">deploy notes-application:&lt;sha&gt;</span>. Nothing calls Kubernetes; the workflow ends here. Argo CD takes over from a <span class="mono">git push</span>.</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="verdict warm" style="margin-top:18px">Read the whole <span class="mono">ci.yml</span> and you will not find a <span class="mono">kubeconfig</span>, a cluster URL, or the word <span class="mono">kubectl</span>. <b>This pipeline cannot reach your cluster and does not want to.</b> Its most dangerous capability is writing one line into a public repo — reviewable, revertible, and visible to you in a diff.</div>
+
+      <div class="note ok"><b>Bonus, and it is not an accident: no infinite loop.</b> The workflow is triggered by pushes to <b>notes-application</b>, and its final push lands in <b>notes-gitops</b> — a repo with no workflow watching it. So <b>the pipeline cannot retrigger itself</b>. A single-repo setup has to defend against exactly this: a deploy commit that fires the pipeline that writes another deploy commit, forever, usually patched with a <span class="mono">[skip ci]</span> in the commit message or an <span class="mono">if: !contains(…)</span> guard. <b>Splitting the repos removes the problem instead of guarding against it</b> — you will not find one line of loop-prevention anywhere in this file, because there is nothing to prevent.</div>
+
+      <p class="dfig-cap">You have now seen your token&rsquo;s entire working life: created in figure 4, stored in figure 5, spent on <b>one line</b> here. Everything else is a clone, a <span class="mono">sed</span> and a push — commands you already know, aimed at a repo instead of a cluster. That aim is the whole design: <b>CI ends by writing a file, and something else decides what to do about it</b>. Which is Argo CD&rsquo;s job, and the next three figures install it.</p>
+    </div>
+  </figure>
+
+  <!-- ============================ 7 · STEP 6 — INSTALL ARGO CD ============================ -->
+  <figure class="dfig" id="s7">
+    <div class="dfig-head"><span class="dfig-num">7</span><h2>Step 6 — install Argo CD and point it at your repo</h2><span class="pill do">do this · ~5 min</span></div>
+    <div class="dbody">
+
+      <div class="steps">
+        <div class="stp ok">
+          <div class="sn">1</div>
+          <div class="body"><span class="sl">Install Argo CD into your kind cluster</span><span class="cmd">bash argocd/install-argocd.sh          # from your labs repo folder</span>
+          <div class="res">Pinned to <b>v3.4.5</b> — never <span class="mono">stable</span>, so every student gets the same thing. It pulls several images the first time: give it <b>1–3 minutes</b>. The script is idempotent, so re-running it is safe, and it refuses to run against anything but <span class="mono">kind-local-cluster</span>.</div></div>
+        </div>
+      </div>
+
+      <div class="term ok" style="margin-top:12px">
+        <div class="term-h"><span>expected output</span><span class="tag">SUCCESS LOOKS LIKE THIS</span></div>
+<pre><span class="p">==&gt;</span> installing Argo CD v3.4.5 into namespace 'argocd' ...
+<span class="p">==&gt;</span> setting server.insecure=true so the UI works behind ingress-nginx
+<span class="p">==&gt;</span> waiting for Argo CD to come up
+<span class="g">✅ Argo CD is ready.</span>
+   UI:       <span class="b">http://argocd.localhost:8080</span>
+   username: <span class="o">admin</span>
+   password: <span class="w">k8sX9...</span></pre>
+      </div>
+
+      <div class="steps" style="margin-top:14px">
+        <div class="stp ok">
+          <div class="sn">2</div>
+          <div class="body"><span class="sl">Log in — and if you lost the password, read it back</span><span class="cmd">kubectl -n argocd get secret argocd-initial-admin-secret \
+  -o jsonpath='{.data.password}' | base64 -d; echo</span>
+          <div class="res">Open <span class="mono">http://argocd.localhost:8080</span> and log in as <span class="good">admin</span> with that password. Nothing to configure in the UI yet — it will be empty, and that is correct.</div></div>
+        </div>
+      </div>
+
+      <div class="note ci" style="margin-top:12px"><b>Notice what that command just did — <span class="mono">base64 -d</span>.</b> The password lives in a Secret, and you decoded it with a public, reversible transform that needs no key and no permission. <b>base64 is ENCODING, not encryption</b> — it exists so arbitrary bytes survive a YAML file, not to hide anything. Anyone who can read the Secret can read the password, which is exactly the lesson from the ConfigMaps &amp; Secrets lab, here in the wild. Compare with figure 5: a <b>GitHub secret</b> genuinely cannot be read back; a <b>Kubernetes Secret</b> is protected by <em>who may read it</em>, not by the encoding.</div>
+
+      <div class="steps" style="margin-top:16px">
+        <div class="stp cfg">
+          <div class="sn">3</div>
+          <div class="body"><span class="sl">Edit one line in your <span class="mono">notes-gitops</span> clone</span><span class="cmd">$EDITOR ~/notes-gitops/argocd/application.yaml</span>
+          <div class="res">Change <span class="bad">YOUR-GITHUB-USERNAME</span> in <span class="mono">repoURL</span> to your own. That is the <b>only</b> edit this file needs. Leave <span class="mono">apps/notes-api/deployment.yaml</span> alone — it ships pointing at the course&rsquo;s public image so your first sync works before you have built anything, and CI takes that line over in figure 9.</div></div>
+        </div>
+      </div>
+
+      <div class="form ok" style="margin-top:14px">
+        <div class="form-h"><span>notes-gitops/argocd/application.yaml — the four fields that mean anything</span><span class="tag">ARGO CD&rsquo;S SUBSCRIPTION FORM</span></div>
+        <div class="frow">
+          <span class="fk">source.repoURL</span>
+          <div>
+            <span class="fv">https://github.com/&lt;you&gt;/notes-gitops.git</span>
+            <p class="fq"><span class="q">which repo</span> — <b>the one line you change.</b> Must be <em>your</em> repo, not the template&rsquo;s: Argo CD watches this URL, and CI pushes to yours. Keep the <span class="mono">.git</span> suffix.</p>
+          </div>
+        </div>
+        <div class="frow">
+          <span class="fk">source.targetRevision</span>
+          <div>
+            <span class="fv">main</span>
+            <p class="fq"><span class="q">which branch</span> — the branch that is the source of truth. A tag or a commit SHA also works; <span class="mono">main</span> is what CI pushes to.</p>
+          </div>
+        </div>
+        <div class="frow">
+          <span class="fk">source.path</span>
+          <div>
+            <span class="fv">apps/notes-api</span>
+            <p class="fq"><span class="q">which folder</span> — Argo CD applies <b>every YAML in this folder</b>: deployment, service, ingress. It deliberately does <em>not</em> include <span class="mono">argocd/</span>, so the Application does not manage itself.</p>
+          </div>
+        </div>
+        <div class="frow">
+          <span class="fk">destination.namespace</span>
+          <div>
+            <div class="fvs"><span class="fv">notes-api</span><span class="fv">server: https://kubernetes.default.svc</span></div>
+            <p class="fq"><span class="q">where it lands</span> — the namespace the objects are created in. The server URL means <b>“the cluster I am running in”</b>; it is in-cluster and needs no credentials. <span class="mono">CreateNamespace=true</span> in <span class="mono">syncOptions</span> makes the namespace for you.</p>
+          </div>
+        </div>
+      </div>
+      <p class="ana" style="text-align:center; border:0; margin-top:11px">four answers — <b>which repo, which branch, which folder, where it lands</b>. Notice what is <em>not</em> here: no image name, no replica count, no hostname. Argo CD is never told what to run, only <b>where to look</b>.</p>
+
+      <div class="alert">
+        <b>Before you apply it: comment out the three <span class="mono">automated</span> lines.</b> The file ships with automation already on. Leave it on and your first sync happens silently, half a second after you press enter — and you will have watched nothing. Comment them out now so you can <em>see</em> the manual sync in figure 8, then switch them back on there, deliberately, knowing what each one does.
+        <div class="doc bad" style="margin-top:11px; max-width:520px">
+<pre>  <span class="k">syncPolicy:</span>
+    <span class="c"># automated:</span>
+    <span class="c">#   prune: true</span>
+    <span class="c">#   selfHeal: true</span>
+    <span class="k">syncOptions:</span>
+    - <span class="ov">CreateNamespace=true</span></pre>
+        </div>
+      </div>
+
+      <div class="steps" style="margin-top:16px">
+        <div class="stp cfg">
+          <div class="sn">4</div>
+          <div class="body"><span class="sl">Commit the change, then subscribe Argo CD to your repo</span><span class="cmd">cd ~/notes-gitops &amp;&amp; git commit -am "point at my repo" &amp;&amp; git push
+kubectl apply -f ~/notes-gitops/argocd/application.yaml
+kubectl -n argocd get application notes-api</span>
+          <div class="res">The <span class="mono">apply</span> creates <b>one object</b>, in the <span class="mono">argocd</span> namespace. This is the <b>last <span class="mono">kubectl apply</span> you ever run to deploy this app</b> — and it does not deploy anything, it subscribes.</div></div>
+        </div>
+      </div>
+
+      <div class="term ci" style="margin-top:12px">
+        <div class="term-h"><span>expected output</span><span class="tag">AND THIS IS CORRECT</span></div>
+<pre><span class="p">$</span> kubectl apply -f ~/notes-gitops/argocd/application.yaml
+application.argoproj.io/notes-api created
+
+<span class="p">$</span> kubectl -n argocd get application notes-api
+NAME        SYNC STATUS   HEALTH STATUS
+notes-api   <span class="r">OutOfSync</span>     <span class="r">Missing</span></pre>
+      </div>
+
+      <div class="xpv">
+        <div class="xp wait"><span class="xl">not an error</span><div><span class="mono">OutOfSync / Missing</span> is a <b>report, not a failure</b>. Argo CD read your Git folder, read the cluster, found the folder describes three objects and the cluster has none of them, and <b>changed nothing</b>. <span class="mono">OutOfSync</span> = “Git and the cluster differ.” <span class="mono">Missing</span> = “the objects do not exist yet.” It is stating the difference and waiting for permission — which you give it in figure 8.</div></div>
+        <div class="xp done"><span class="xl">it worked when</span><div><span class="mono">kubectl -n argocd get pods</span> shows everything <b>Running</b>, the UI at <span class="mono">argocd.localhost:8080</span> loads, and the Application <span class="mono">notes-api</span> appears there as a card reading <b>OutOfSync</b>. If instead you see <span class="mono">ComparisonError</span> or <b>“repository not found”</b>, your <span class="mono">repoURL</span> is still the placeholder, or you edited the file but never pushed it.</div></div>
+      </div>
+
+      <p class="dfig-cap">One object, four fields, and the sentence they spell out: <b>“keep the <span class="mono">apps/notes-api</span> folder of my <span class="mono">notes-gitops</span> repo, on branch <span class="mono">main</span>, running in the <span class="mono">notes-api</span> namespace of this cluster.”</b> Everything Argo CD ever does follows from that one sentence — and notice it is a subscription, not a deployment: <b>you have told it where to look, and it will keep looking forever</b>, long after you have closed the terminal.</p>
+    </div>
+  </figure>
+
+  <!-- ============================ 8 · STEP 7 — FIRST SYNC + AUTOMATION ============================ -->
+  <figure class="dfig" id="s8">
+    <div class="dfig-head"><span class="dfig-num">8</span><h2>Step 7 — the first sync, then automation</h2><span class="pill do">do this · ~3 min</span></div>
+    <div class="dbody">
+
+      <div class="split">
+        <div class="screen ok">
+          <div class="screen-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="url">argocd.localhost:8080/applications/notes-api</span></div>
+          <div class="screen-body">
+            <div class="screen-t">📡 notes-api <span class="sub">the Applications page, before you click</span></div>
+            <div class="obj bad">
+              <div class="obj-h"><span class="kind">application</span> notes-api</div>
+              <div class="kv"><span class="k">SYNC</span><span class="v drift">OutOfSync</span></div>
+              <div class="kv"><span class="k">HEALTH</span><span class="v drift">Missing</span></div>
+              <div class="kv"><span class="k">repo</span><span class="v">&lt;you&gt;/notes-gitops</span></div>
+            </div>
+            <div class="btnrow">
+              <span class="btn">▶ SYNC</span>
+              <span class="btn ghost">⟳ REFRESH</span>
+              <span class="btnnote">the toolbar above the app tiles. Click <b>SYNC</b>, then <b>SYNCHRONIZE</b> in the panel that slides out.</span>
+            </div>
+            <p class="ana" style="border:0; padding-top:4px">Do it in the UI the first time — you get to <b>watch</b> the tiles for Deployment, Service, Ingress and Pod appear one by one, which is the clearest picture of “apply the difference” you will ever get.</p>
+          </div>
+        </div>
+
+        <div>
+          <div class="term" style="height:auto">
+            <div class="term-h"><span>the same thing, from the terminal</span><span class="tag">IF YOU PREFER</span></div>
+<pre><span class="p">$</span> kubectl -n argocd patch application notes-api --type merge \
+    -p '{"operation":{"sync":{"revision":"main"}}}'
+application.argoproj.io/notes-api patched
+
+<span class="p">$</span> sleep 15
+<span class="p">$</span> kubectl -n notes-api get pods,svc,ingress
+NAME                            READY   STATUS
+pod/notes-api-<span class="cm">7c8f...</span>          <span class="g">1/1     Running</span>
+NAME                TYPE        PORT(S)
+service/notes-api   ClusterIP   80/TCP
+NAME                CLASS   HOSTS
+ingress/notes-api   nginx   notes.localhost</pre>
+          </div>
+          <div class="term ok" style="margin-top:12px">
+            <div class="term-h"><span>then prove it answers</span><span class="tag">THE REAL TEST</span></div>
+<pre><span class="p">$</span> kubectl -n argocd get application notes-api
+NAME        SYNC STATUS   HEALTH STATUS
+notes-api   <span class="g">Synced</span>        <span class="g">Healthy</span>
+
+<span class="p">$</span> curl -H 'Host: notes.localhost' http://localhost:8080/
+<span class="g">notes-api — try GET /notes or POST /notes with {"text":"..."}</span></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="xpv">
+        <div class="xp done"><span class="xl">it worked when</span><div>The Application reads <b>Synced</b> and <b>Healthy</b>, and the <span class="mono">curl</span> returns a greeting instead of a connection error. <b>You never ran <span class="mono">kubectl apply</span> on any of those three objects</b> — a folder in Git became a running app.</div></div>
+        <div class="xp see"><span class="xl">two different words</span><div><b>Synced</b> = the cluster matches Git. <b>Healthy</b> = the objects actually work. They answer different questions and you need both: a broken image gives you <span class="mono">Synced</span> <em>and</em> <span class="mono">Degraded</span> — Git got exactly what it asked for, and what it asked for is broken. Remember that pair; it is the first thing to read when something is wrong.</div></div>
+        <div class="xp oops"><span class="xl">if curl fails</span><div><span class="mono">Connection refused</span> usually means your kind cluster&rsquo;s ingress is not on <span class="mono">localhost:8080</span> — the same port mapping every previous lab used. An empty reply with the Pod <span class="mono">Running</span> means the readiness probe has not passed yet; wait ten seconds and retry.</div></div>
+      </div>
+
+      <div class="cut" style="margin-top:22px"><span>now hand over the button</span></div>
+
+      <div class="steps">
+        <div class="stp fix">
+          <div class="sn">✓</div>
+          <div class="body"><span class="sl">Turn automation on — uncomment the three lines, or patch it live</span><span class="cmd">kubectl -n argocd patch application notes-api --type merge \
+  -p '{"spec":{"syncPolicy":{"automated":{"prune":true,"selfHeal":true}}}}'</span>
+          <div class="res">Either works. Uncommenting in <span class="mono">application.yaml</span> and pushing is more honest — <b>the setting itself then lives in Git</b>, like everything else. The patch is quicker and does the same thing.</div></div>
+        </div>
+      </div>
+
+      <div class="doc ok" style="max-width:640px; margin:16px auto 0">
+        <div class="doc-h"><span>Application · spec.syncPolicy</span><span class="tag">THE TWO SWITCHES</span></div>
+<pre><span class="k">syncPolicy:</span>
+  <span class="k">automated:</span>
+    <span class="k">prune:</span>    <span class="ov">true</span>   <span class="c"># file deleted from Git → object deleted from the cluster</span>
+    <span class="k">selfHeal:</span> <span class="ov">true</span>   <span class="c"># cluster drifted from Git → put it back</span></pre>
+      </div>
+
+      <div class="trio" style="margin-top:16px">
+        <div class="reason ok"><div class="rt">automated</div><div class="rd">Being under <span class="mono">automated:</span> at all is the first switch: <b>when Git changes, sync it — no button</b>. From here a <span class="mono">git push</span> to <span class="mono">notes-gitops</span> deploys by itself, which is the point of figure 9.</div></div>
+        <div class="reason cfg"><div class="rt">prune: true</div><div class="rd"><b>Deleting a file from Git deletes the live object.</b> Without it, removing a Service from the repo leaves it running in the cluster forever — the classic way a cluster fills up with things nobody remembers creating.</div></div>
+        <div class="reason bad"><div class="rt">selfHeal: true</div><div class="rd"><b>A hand-made <span class="mono">kubectl</span> change is undone in about two seconds.</b> With <span class="mono">false</span>, Argo CD still <em>detects</em> the drift and shows <span class="mono">OutOfSync</span> — it just waits for a human. With <span class="mono">true</span>, Git is not a suggestion, it is enforced.</div></div>
+      </div>
+
+      <div class="note ok"><b>Try it once, right now — it takes ten seconds and it is the moment GitOps stops being abstract.</b> Run both halves on <em>one line</em>, because self-heal is fast enough that typing them separately means you miss it:<br>
+      <span class="mono">kubectl -n notes-api scale deploy notes-api --replicas=7 &amp;&amp; kubectl -n notes-api get deploy notes-api</span><br>
+      You will see <span class="mono">1/7</span> — it looks like it worked. Read it again a moment later and it is back to <b>1/1</b>. Nobody undid it by hand: Argo CD saw the cluster say 7 and Git say 1, and Git won. <b>To change the cluster, change Git.</b></div>
+
+      <p class="dfig-cap">You clicked SYNC once, and then gave the button away. That is the actual handover in this lab: <b>the last human decision was “yes, apply this”, and from here the decision is a commit</b>. It also cuts both ways, and you should know that before class rather than during it — the same switch that repairs a cluster nobody is watching will silently erase a genuine emergency fix typed at 2 a.m. The mechanism has no opinion about which one you meant.</p>
+    </div>
+  </figure>
+
+  <!-- ============================ 9 · STEP 8 — PROVE THE LOOP ============================ -->
+  <figure class="dfig" id="s9">
+    <div class="dfig-head"><span class="dfig-num">9</span><h2>Step 8 — prove the whole loop, end to end</h2><span class="pill do">do this · ~5 min</span></div>
+    <div class="dbody">
+
+      <div class="steps">
+        <div class="stp app">
+          <div class="sn">1</div>
+          <div class="body"><span class="sl">Change one line of Python and push it</span><span class="cmd">cd ~/notes-application
+# in app/app.py, change the text the "/" route returns
+git commit -am "change the greeting"
+git push</span>
+          <div class="res">This is <b>the only thing you do by hand</b> in the entire loop. Everything below happens whether you watch it or not.</div></div>
+        </div>
+        <div class="stp ci">
+          <div class="sn">2</div>
+          <div class="body"><span class="sl">Watch CI — four stages, in this order</span><span class="cmd">gh run watch          # or just open the Actions tab in the repo</span>
+          <div class="res"><b>build</b> the image → <span class="warm">smoke-test it</span> (the gate: a container that will not answer <span class="mono">/healthz</span> stops here and nothing is published) → <b>push the image</b> to <span class="mono">ghcr.io/&lt;you&gt;/notes-application:&lt;sha&gt;</span> → <b>commit the tag into notes-gitops</b>. Roughly 60–90 seconds in total.</div></div>
+        </div>
+        <div class="stp cfg">
+          <div class="sn">3</div>
+          <div class="body"><span class="sl">Watch the deploy land in the <em>other</em> repo</span><span class="cmd">git -C ~/notes-gitops pull
+git -C ~/notes-gitops log --oneline -3
+grep image: ~/notes-gitops/apps/notes-api/deployment.yaml</span>
+          <div class="res">A commit you did not write, in a repo you did not push to. <b>That commit is the deploy.</b></div></div>
+        </div>
+        <div class="stp ok">
+          <div class="sn">4</div>
+          <div class="body"><span class="sl">Nudge Argo CD, then curl</span><span class="cmd">kubectl -n argocd annotate application notes-api argocd.argoproj.io/refresh=hard --overwrite
+sleep 20
+curl -H 'Host: notes.localhost' http://localhost:8080/</span>
+          <div class="res">Argo CD polls Git every <b>~3 minutes</b>, so without the nudge you would simply be waiting. The annotation says “check now”. Then your new greeting comes back over HTTP — <b>and you never ran <span class="mono">kubectl apply</span></b>.</div></div>
+        </div>
+      </div>
+
+      <div class="screen-sec" style="margin-top:22px; border-top:1px solid var(--hair); padding-top:16px">The evidence chain — three things that must agree</div>
+
+      <div class="trio" style="margin-top:12px">
+        <div class="term app">
+          <div class="term-h"><span>1 · your commit</span><span class="tag">NOTES-APPLICATION</span></div>
+<pre><span class="p">$</span> git log --oneline -1
+<span class="b">9f2c1a</span> change the greeting
+       <span class="cm">← you, just now</span></pre>
+        </div>
+        <div class="term cfg">
+          <div class="term-h"><span>2 · CI&rsquo;s commit</span><span class="tag">NOTES-GITOPS</span></div>
+<pre><span class="p">$</span> git log --oneline -2
+<span class="t">4d5e6f</span> deploy notes-application:9f2c1a
+       <span class="cm">← ci-bot, seconds ago</span>
+<span class="cm">0c31ee point at my repo   ← you</span>
+
+<span class="p">$</span> grep image: apps/.../deployment.yaml
+  image: ghcr.io/<span class="t">&lt;you&gt;</span>/notes-application:<span class="t">9f2c1a</span></pre>
+        </div>
+        <div class="term ok">
+          <div class="term-h"><span>3 · the cluster</span><span class="tag">RUNNING THAT EXACT SHA</span></div>
+<pre><span class="p">$</span> kubectl -n notes-api get deploy notes-api \
+    -o jsonpath='{..image}'
+ghcr.io/<span class="g">&lt;you&gt;</span>/notes-application:<span class="g">9f2c1a</span>
+
+<span class="p">$</span> curl -H 'Host: notes.localhost' \
+    http://localhost:8080/
+<span class="g">your new greeting</span></pre>
+        </div>
+      </div>
+
+      <p class="ana" style="text-align:center; border:0; margin-top:12px">the same <b>commit SHA</b> appears in all three: the commit you pushed, the tag CI wrote into the config repo, and the image the cluster is actually running. <b>That is the loop closed</b> — and if any two of the three disagree, the troubleshooting table below tells you which link broke.</p>
+
+      <div class="verdict good" style="margin-top:16px">You changed one line of Python and it reached a running cluster with <b>no <span class="mono">kubectl apply</span>, no deploy button, and no credential that can reach your cluster from outside it</b>. Every step left a record: a code commit, a built image, a deploy commit, a sync. If setup is green, that is the whole lecture — everything else is variations on this one lap.</div>
+
+      <div class="screen-sec" style="margin-top:24px; border-top:1px solid var(--hair); padding-top:16px">Troubleshooting — every one of these has actually happened</div>
+
+      <div class="tw" style="margin-top:12px">
+        <table class="sum wrap1">
+          <thead><tr><th class="b">Symptom — what you see</th><th>Why</th><th class="o">Fix</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>CI fails at “Push both tags” with<br><span class="mono">denied: permission_denied: write_package</span></td>
+              <td>GHCR ties a <b>package</b> to the repo that <b>first published it</b>. If you already pushed <span class="mono">ghcr.io/&lt;you&gt;/notes-api</span> during the CI lecture, that package belongs to that other repo, and this one is refused — no setting on this repo can override it.</td>
+              <td class="o"><b>Publish under a different package name.</b> That is why this repo ships <span class="mono">IMAGE_NAME: notes-application</span>, not <span class="mono">notes-api</span>. If you changed it back, change it again — or delete the old package under <b>profile → Packages</b>.</td>
+            </tr>
+            <tr>
+              <td>CI fails at “Check out the GitOps repo”<br><span class="mono">Repository not found</span> · <span class="mono">403</span></td>
+              <td>The token is missing, expired, or not scoped correctly. This step is the <b>only</b> one that spends <span class="mono">GITOPS_TOKEN</span>, so a failure here is always about that token — the image is already built, tested and published.</td>
+              <td class="o">Check three things in order: the secret is named <b>exactly</b> <span class="mono">GITOPS_TOKEN</span> in <span class="mono">notes-application</span>; the token lists <span class="mono">notes-gitops</span> under <em>Only select repositories</em>; its <b>Contents</b> permission says <em>Read and write</em>, not <em>Read</em>. Expired? Generate a new one and Update the secret.</td>
+            </tr>
+            <tr>
+              <td>CI is green, the commit is in <span class="mono">notes-gitops</span> — but nothing deploys</td>
+              <td>Nothing is broken. Argo CD <b>polls Git about every 3 minutes</b>; you are simply inside that window. (In production a webhook makes it instant.)</td>
+              <td class="o">Nudge it:<br><span class="mono">kubectl -n argocd annotate application notes-api argocd.argoproj.io/refresh=hard --overwrite</span><br>or click <b>REFRESH</b> in the UI. Then wait ~20 s.</td>
+            </tr>
+            <tr>
+              <td>New Pod stuck on<br><span class="mono">ImagePullBackOff</span></td>
+              <td>The GHCR <b>package</b> is private, and your kind cluster pulls anonymously — it has no credentials and cannot read it. Package visibility is separate from repo visibility, though a public repo usually gives you a public package.</td>
+              <td class="o">Your GitHub <b>profile → Packages → notes-application → Package settings → Change visibility → Public</b>. The stuck Pod recovers on its own within a minute.</td>
+            </tr>
+            <tr>
+              <td><span class="mono">kubectl</span> changes keep disappearing after a second or two</td>
+              <td>Not a bug — that is <b><span class="mono">selfHeal: true</span></b> doing precisely what you switched on in figure 8. Argo CD compared the cluster to Git, found a difference, and applied Git&rsquo;s answer over yours.</td>
+              <td class="o"><b>Change Git instead.</b> Edit the file in <span class="mono">notes-gitops</span>, commit, push — the change then sticks, and it is recorded. Same rule as the HPA owning <span class="mono">replicas</span>: when a controller owns a field, the controller wins.</td>
+            </tr>
+            <tr>
+              <td>Application stuck <span class="mono">OutOfSync</span>, or<br><span class="mono">repository not found</span> in the UI</td>
+              <td>Argo CD cannot read the repo it was pointed at. Almost always the <span class="mono">repoURL</span> was never personalised, or the repo is private (Argo CD clones with no credentials here).</td>
+              <td class="o">Check <span class="mono">argocd/application.yaml</span> no longer says <span class="mono">YOUR-GITHUB-USERNAME</span>, that you <b>pushed</b> that edit, and that <span class="mono">notes-gitops</span> is <b>Public</b>. Re-apply the file after fixing it.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note"><b>How to debug this system in general — follow the artefacts, in order.</b> Every failure above is one broken link in a chain you can inspect end to end: <b>1</b> is your commit in <span class="mono">notes-application</span>; <b>2</b> is a green run in its Actions tab; <b>3</b> is the image in <span class="mono">ghcr.io/&lt;you&gt;/notes-application</span>; <b>4</b> is a <span class="mono">ci-bot</span> commit in <span class="mono">notes-gitops</span>; <b>5</b> is <span class="mono">Synced/Healthy</span> in Argo CD; <b>6</b> is the <span class="mono">curl</span>. <b>Find the last one that is right, and the break is in the very next step.</b> No guessing, no logs to trawl — the pipeline is made of things you can look at.</div>
+
+      <div class="cold">
+        <div class="cl">If setup is green, you can say this cold</div>
+        <div class="cq">“I made <b>two repos</b> — <span class="mono">notes-application</span> holds what to build, <b class="g">notes-gitops</b> holds what to run. I cut <b class="w">one fine-grained token</b>, scoped to the gitops repo with <b class="w">Contents: Read and write</b>, because the free <span class="mono">GITHUB_TOKEN</span> only works on the repo the workflow runs in. CI builds the image, smoke-tests it, pushes it to GHCR, then <b class="g">commits the new tag into the other repo — that commit is the deploy</b>. Argo CD runs <em>inside</em> my cluster, watches that folder, and makes the cluster match it — so my pipeline holds <b>no cluster credentials at all</b>, a rollback is <span class="mono">git revert</span>, and a hand-made <span class="mono">kubectl</span> change is <b class="r">drift that gets healed away in about two seconds</b>.”</div>
+      </div>
+
+      <p class="dfig-cap">That is the setup complete: <b>two repos, one token, one Application</b> — and a loop you have now watched run once with your own commit in it. Come to class with figure 9&rsquo;s evidence chain green. If it is not, bring the <em>last</em> artefact that <em>was</em> right; that single fact narrows the problem to one step, and the table above almost certainly names it.</p>
+    </div>
+  </figure>
+
+</div>
+
+<script>
+  /* theme toggle — persists to localStorage('l17-setup-theme') */
+  (function(){
+    var root=document.documentElement, b=document.getElementById('tbtn'),
+        i=document.getElementById('tico'), x=document.getElementById('ttxt');
+    function cur(){var s=root.getAttribute('data-theme'); return s?s:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}
+    function paint(){var d=cur()==='dark'; i.textContent=d?'☾':'☀'; x.textContent=d?'Dark':'Light';}
+    b.addEventListener('click',function(){var n=cur()==='dark'?'light':'dark'; root.setAttribute('data-theme',n); try{localStorage.setItem('l17-setup-theme',n);}catch(e){} paint();});
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change',paint); paint();
+  })();
+
+  /* index highlight + arrow-key nav between figures */
+  (function(){
+    var figs=[].slice.call(document.querySelectorAll('.dfig'));
+    var links={}; document.querySelectorAll('.idx a').forEach(function(a){links[a.getAttribute('href').slice(1)]=a;});
+    var nav=document.getElementById('idx');
+    if('IntersectionObserver' in window){
+      var vis=new Set();
+      var io=new IntersectionObserver(function(es){
+        es.forEach(function(e){ if(e.isIntersecting) vis.add(e.target.id); else vis.delete(e.target.id); });
+        for(var k=0;k<figs.length;k++){ var id=figs[k].id;
+          if(vis.has(id)){
+            Object.keys(links).forEach(function(x){links[x].classList.toggle('on',x===id);});
+            var a=links[id]; if(nav&&a){ nav.scrollTo({left:a.offsetLeft-nav.clientWidth/2+a.offsetWidth/2, behavior:'smooth'}); }
+            break; } }
+      },{rootMargin:'-15% 0px -70% 0px'});
+      figs.forEach(function(f){io.observe(f);});
+    }
+    function curIndex(){ var y=window.scrollY+90, best=0; for(var k=0;k<figs.length;k++){ if(figs[k].offsetTop<=y) best=k; } return best; }
+    document.addEventListener('keydown',function(e){
+      if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if(e.key==='ArrowRight'||e.key==='ArrowDown'){ e.preventDefault(); var n=Math.min(figs.length-1,curIndex()+1); window.scrollTo({top:figs[n].offsetTop-66, behavior:'smooth'});}
+      else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){ e.preventDefault(); var p=Math.max(0,curIndex()-1); window.scrollTo({top:figs[p].offsetTop-66, behavior:'smooth'});}
+    });
+  })();
+</script>
+</body>
+</html>

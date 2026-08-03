@@ -1,0 +1,688 @@
+<!doctype html>
+<!-- the Resources lab · Requests, limits & QoS — diagrams. Self-contained, offline. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>the Resources lab · Limits &amp; QoS</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Ctext%20y='.9em'%20font-size='88'%3E%F0%9F%93%8A%3C/text%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem('l13-theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<style>
+  /* ============================ TOKENS ============================ */
+  :root{
+    --paper:#eef1f4; --surface:#ffffff; --surface-2:#f5f8fa; --sunken:#eaeef2;
+    --ink:#172029; --ink-2:#3d4a57; --muted:#65727f; --faint:#8b97a3;
+    --hair:#dbe1e8; --hair-2:#c6cfd9;
+
+    --req:#3f6fd0;    --req-tint:#e9eefb;  --req-line:#c9d6f3;  --req-ink:#3157ab;   /* request · reservation · scheduler */
+    --lim:#b07d12;    --lim-tint:#f6eed7;  --lim-line:#e7d1a0;  --lim-ink:#855d0c;   /* limit · ceiling · kernel cap */
+    --warn:#c76a2a;   --warn-tint:#f8ebe0; --warn-line:#eecdae; --warn-ink:#9c4d17;  /* throttle · Burstable · slowed */
+    --danger:#e0474c; --danger-tint:#fdecec; --danger-line:#f6cccd; --danger-ink:#c1343a; /* OOMKilled · Pending · BestEffort */
+
+    --shadow: 0 1px 2px rgba(20,30,42,.05), 0 10px 26px -14px rgba(20,30,42,.22);
+    --shadow-lg: 0 2px 6px rgba(20,30,42,.07), 0 26px 54px -24px rgba(20,30,42,.30);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  /* dark tokens — applied when OS is dark (unless user forced light), and when user forces dark */
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+    --paper:#0d141d; --surface:#141d28; --surface-2:#18222f; --sunken:#0f1721;
+    --ink:#e6edf4; --ink-2:#b7c3cf; --muted:#8494a2; --faint:#657483;
+    --hair:#253243; --hair-2:#324256;
+    --req:#7aa6ff;    --req-tint:#131f38;  --req-line:#294067;  --req-ink:#a6c4ff;
+    --lim:#e2b04f;    --lim-tint:#2b2109;  --lim-line:#4f3b12;  --lim-ink:#f0c574;
+    --warn:#e8965a;   --warn-tint:#2e1c0c; --warn-line:#573619; --warn-ink:#f0a877;
+    --danger:#ff6b6f; --danger-tint:#301416; --danger-line:#5a2528; --danger-ink:#ff9497;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 30px -16px rgba(0,0,0,.6);
+    --shadow-lg: 0 2px 8px rgba(0,0,0,.35), 0 28px 60px -24px rgba(0,0,0,.7);
+  }}
+  :root[data-theme="dark"]{
+    --paper:#0d141d; --surface:#141d28; --surface-2:#18222f; --sunken:#0f1721;
+    --ink:#e6edf4; --ink-2:#b7c3cf; --muted:#8494a2; --faint:#657483;
+    --hair:#253243; --hair-2:#324256;
+    --req:#7aa6ff;    --req-tint:#131f38;  --req-line:#294067;  --req-ink:#a6c4ff;
+    --lim:#e2b04f;    --lim-tint:#2b2109;  --lim-line:#4f3b12;  --lim-ink:#f0c574;
+    --warn:#e8965a;   --warn-tint:#2e1c0c; --warn-line:#573619; --warn-ink:#f0a877;
+    --danger:#ff6b6f; --danger-tint:#301416; --danger-line:#5a2528; --danger-ink:#ff9497;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 30px -16px rgba(0,0,0,.6);
+    --shadow-lg: 0 2px 8px rgba(0,0,0,.35), 0 28px 60px -24px rgba(0,0,0,.7);
+  }
+
+  /* ============================ BASE ============================ */
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth; scroll-padding-top:66px; -webkit-text-size-adjust:100%}
+  body{margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans);
+    font-size:17px; line-height:1.5; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility}
+  :focus-visible{outline:2.5px solid var(--req); outline-offset:3px; border-radius:4px}
+  ::selection{background:var(--req); color:#fff}
+  .mono{font-family:var(--mono)}
+
+  /* ============================ TOP BAR ============================ */
+  .bar{position:sticky; top:0; z-index:40; background:color-mix(in srgb,var(--paper) 88%, transparent);
+    backdrop-filter:blur(9px); border-bottom:1px solid var(--hair)}
+  .bar-in{max-width:1140px; margin:0 auto; padding:9px clamp(14px,3vw,26px); display:flex; align-items:center; gap:16px}
+  .brand{font-family:var(--mono); font-weight:650; font-size:14px; white-space:nowrap; letter-spacing:-.01em}
+  .brand .l{color:var(--req-ink)}
+  .idx{display:flex; gap:5px; overflow-x:auto; scrollbar-width:none; flex:1; padding:2px 0}
+  .idx::-webkit-scrollbar{display:none}
+  .idx a{flex:0 0 auto; font-family:var(--mono); font-size:13px; color:var(--muted); text-decoration:none;
+    width:30px; height:30px; display:grid; place-items:center; border-radius:9px; border:1px solid var(--hair); white-space:nowrap}
+  .idx a:hover{background:var(--surface-2); color:var(--ink); border-color:var(--hair-2)}
+  .idx a.on{background:var(--req-tint); color:var(--req-ink); border-color:var(--req-line)}
+  .idx a .n{opacity:.85}
+  .tbtn{flex:0 0 auto; font-family:var(--mono); font-size:12px; cursor:pointer; color:var(--ink-2);
+    background:var(--surface); border:1px solid var(--hair-2); border-radius:999px; padding:6px 11px}
+  .tbtn:hover{border-color:var(--muted); color:var(--ink)}
+
+  /* ============================ FIGURE ============================ */
+  .deck{max-width:1140px; margin:0 auto; padding:22px clamp(16px,4vw,40px) 56px}
+  .dfig{scroll-margin-top:66px; margin:26px 0; padding:clamp(20px,3vw,34px); border-radius:18px;
+    background:var(--surface); border:1px solid var(--hair); box-shadow:var(--shadow)}
+  .dfig-head{display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:4px}
+  .dfig-num{font-family:var(--mono); font-weight:700; font-size:13px; color:#fff; background:var(--ink);
+    width:26px; height:26px; border-radius:8px; display:grid; place-items:center; flex:0 0 auto}
+  .dfig h2{font-family:var(--mono); font-weight:650; font-size:clamp(17px,2.4vw,23px);
+    letter-spacing:-.015em; line-height:1.2; margin:0; text-wrap:balance}
+  .dfig-cap{color:var(--muted); font-size:14px; margin:14px 0 0; max-width:82ch; line-height:1.5}
+  .dfig-cap b{color:var(--ink-2)}
+  .dbody{margin-top:20px}
+
+  /* ---- object box (a k8s resource) ---- */
+  .obj{border:1.5px solid var(--hair-2); border-radius:12px; background:var(--surface-2); overflow:hidden; min-width:0}
+  .obj.req{border-color:var(--req-line)} .obj.lim{border-color:var(--lim-line)}
+  .obj.warn{border-color:var(--warn-line)} .obj.danger{border-color:var(--danger-line)}
+  .obj-h{font-family:var(--mono); font-weight:650; font-size:13px; padding:9px 13px; border-bottom:1px solid var(--hair);
+    background:var(--surface); display:flex; gap:8px; align-items:center}
+  .obj.req .obj-h{color:var(--req-ink); background:var(--req-tint)}
+  .obj.lim .obj-h{color:var(--lim-ink); background:var(--lim-tint)}
+  .obj.warn .obj-h{color:var(--warn-ink); background:var(--warn-tint)}
+  .obj.danger .obj-h{color:var(--danger-ink); background:var(--danger-tint)}
+  .obj-h .kind{opacity:.7; font-weight:600}
+  .kv{display:flex; gap:10px; padding:7px 13px; font-family:var(--mono); font-size:13px; border-top:1px solid var(--hair)}
+  .kv:first-of-type{border-top:0}
+  .kv .k{color:var(--muted); min-width:120px} .kv .v{color:var(--ink)}
+
+  /* ---- flow + arrows ---- */
+  .flow{display:flex; flex-wrap:wrap; align-items:center; gap:10px; justify-content:center}
+  .stage{flex:1 1 210px; min-width:0; display:flex; flex-direction:column; gap:9px}
+  .stage-lab{font-family:var(--mono); font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); font-weight:650}
+  .stage-sub{font-size:12px; color:var(--muted); font-style:italic}
+  .arr{flex:0 0 auto; display:flex; flex-direction:column; align-items:center; gap:4px; color:var(--muted); padding:0 2px}
+  .arr .al{font-family:var(--mono); font-size:10.5px; color:var(--muted); white-space:nowrap; background:var(--sunken); padding:2px 7px; border-radius:6px; text-align:center}
+  .arr .ag::before{content:"\27F6"; font-size:22px; line-height:1; color:var(--req)}
+  .arr.v{flex-direction:column; padding:4px 0}
+  .arr.v .ag::before{content:"\2193"}
+
+  /* ---- split / trio / panes ---- */
+  .split{display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:stretch}
+  .trio{display:grid; grid-template-columns:repeat(3,1fr); gap:14px}
+  .pane{border:1.5px solid var(--hair-2); border-radius:14px; padding:18px; background:var(--surface-2); display:flex; flex-direction:column; gap:11px}
+  .pane.req{border-color:var(--req-line); background:var(--req-tint)}
+  .pane.lim{border-color:var(--lim-line); background:var(--lim-tint)}
+  .pane.warn{border-color:var(--warn-line); background:var(--warn-tint)}
+  .pane.danger,.pane.bad{border-color:var(--danger-line); background:var(--danger-tint)}
+  .pane-h{display:flex; align-items:center; gap:9px; font-family:var(--mono); font-weight:650; font-size:15px}
+  .pane.req .pane-h{color:var(--req-ink)} .pane.lim .pane-h{color:var(--lim-ink)}
+  .pane.warn .pane-h{color:var(--warn-ink)} .pane.danger .pane-h,.pane.bad .pane-h{color:var(--danger-ink)}
+  .pane-h .mk{width:24px; height:24px; border-radius:7px; display:grid; place-items:center; font-size:13px; color:#fff; flex:0 0 auto}
+  .pane.req .mk{background:var(--req)} .pane.lim .mk{background:var(--lim)}
+  .pane.warn .mk{background:var(--warn)} .pane.danger .mk,.pane.bad .mk{background:var(--danger)}
+  .pane ul{margin:0; padding:0; list-style:none; display:grid; gap:8px}
+  .pane li{font-size:14px; color:var(--ink-2); padding-left:17px; position:relative; line-height:1.42}
+  .pane li::before{content:""; position:absolute; left:2px; top:8px; width:6px; height:6px; border-radius:2px; background:currentColor; opacity:.5}
+  .pane li .mono{font-size:12.5px}
+  .pane .stamp{margin-top:auto; align-self:flex-start; font-family:var(--mono); font-weight:700; font-size:12.5px;
+    letter-spacing:.02em; padding:.5em .8em; border-radius:9px; border:1.5px solid}
+  .pane.req .stamp{color:var(--req-ink); border-color:var(--req)}
+  .pane.lim .stamp{color:var(--lim-ink); border-color:var(--lim)}
+  .pane.warn .stamp{color:var(--warn-ink); border-color:var(--warn)}
+  .pane.danger .stamp,.pane.bad .stamp{color:var(--danger-ink); border-color:var(--danger)}
+  .ana{font-size:12.5px; color:var(--muted); font-style:italic; border-top:1px dashed var(--hair-2); padding-top:9px; margin:2px 0 0}
+  .ana b{color:var(--ink-2); font-style:normal}
+  .midpane{text-align:center; border:0; margin-top:16px}
+
+  /* ============================ NODE-AS-BIN ============================ */
+  .bin{border:1.5px solid var(--hair-2); border-radius:14px; background:var(--surface-2); padding:14px 14px 13px}
+  .bin-h{display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-family:var(--mono);
+    font-size:12.5px; font-weight:650; color:var(--ink); margin-bottom:10px}
+  .bin-h .cap{color:var(--muted); font-weight:500}
+  .bin-body{position:relative; height:260px; border:1.5px solid var(--hair-2); border-radius:10px;
+    background:var(--surface); overflow:hidden; display:flex; flex-direction:column-reverse}
+  .blk{display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
+    font-family:var(--mono); font-size:12px; font-weight:650; padding:3px 8px; border-top:2px solid var(--surface); overflow:hidden; line-height:1.25}
+  .blk:first-child{border-top:0}
+  .blk .bl{font-weight:400; font-size:10.5px; opacity:.85; margin-top:2px}
+  .blk.req{background:var(--req-tint); color:var(--req-ink)}
+  .blk.warn{background:var(--warn-tint); color:var(--warn-ink)}
+  .blk.danger{background:var(--danger-tint); color:var(--danger-ink)}
+  .blk.other{background:var(--sunken); color:var(--muted)}
+  .blk.free{background:repeating-linear-gradient(45deg,var(--surface),var(--surface) 7px,var(--surface-2) 7px,var(--surface-2) 14px); color:var(--muted); font-weight:500}
+  .cap-line{position:absolute; left:0; right:0; border-top:2px dashed var(--danger); z-index:3; pointer-events:none}
+  .cap-line span{position:absolute; right:7px; top:-8px; font-family:var(--mono); font-size:10px; font-weight:650;
+    background:var(--surface); padding:0 5px; color:var(--danger-ink)}
+
+  /* ============================ EVICTION ORDER ============================ */
+  .evict-lab{font-family:var(--mono); font-size:11px; letter-spacing:.05em; text-transform:uppercase;
+    color:var(--faint); font-weight:650; margin:18px 0 8px; text-align:center}
+  .evict{display:flex; align-items:stretch; border:1.5px solid var(--hair-2); border-radius:12px; overflow:hidden}
+  .evict .ev{flex:1; padding:13px 10px; text-align:center; font-family:var(--mono); font-size:13.5px; font-weight:650;
+    display:flex; flex-direction:column; gap:3px; justify-content:center}
+  .evict .ev .rank{font-size:10px; letter-spacing:.06em; text-transform:uppercase; opacity:.8; font-weight:650}
+  .evict .ev.first{background:var(--danger-tint); color:var(--danger-ink)}
+  .evict .ev.mid{background:var(--warn-tint); color:var(--warn-ink)}
+  .evict .ev.last{background:var(--req-tint); color:var(--req-ink)}
+  .evict .evsep{flex:0 0 auto; display:grid; place-items:center; padding:0 6px; color:var(--muted); background:var(--surface-2)}
+  .evict .evsep::before{content:"\27A4"; font-size:13px}
+
+  /* ---- yaml-as-english ---- */
+  .yaml{border:1.5px solid var(--hair-2); border-radius:12px; overflow:hidden; background:var(--surface-2)}
+  .yrow{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0; border-top:1px solid var(--hair)}
+  .yrow:first-child{border-top:0}
+  .yrow .yc{font-family:var(--mono); font-size:12.5px; padding:9px 13px; color:var(--ink); border-right:1px solid var(--hair); overflow-x:auto; white-space:pre}
+  .yrow .yc .kw{color:var(--ink-2)}
+  .yrow.req .yc .kw{color:var(--req-ink)} .yrow.lim .yc .kw{color:var(--lim-ink)}
+  .yrow .ye{font-size:13px; padding:9px 13px; color:var(--ink-2); line-height:1.4}
+  .yrow .ye b.hot{color:var(--danger-ink)} .yrow .ye b.slow{color:var(--warn-ink)}
+  @media (max-width:560px){ .yrow{grid-template-columns:1fr} .yrow .yc{border-right:0; border-bottom:1px solid var(--hair)} }
+  .sentence{margin-top:14px; padding:13px 16px; border-radius:11px; background:var(--req-tint); border:1px solid var(--req-line);
+    color:var(--ink); font-size:14.5px; line-height:1.5}
+  .sentence b{color:var(--req-ink)}
+
+  /* ---- steps ---- */
+  .steps{display:grid; gap:11px}
+  .stp{display:grid; grid-template-columns:30px 1fr; gap:13px; align-items:start}
+  .stp .sn{font-family:var(--mono); font-weight:700; font-size:12px; width:30px; height:30px; border-radius:9px;
+    display:grid; place-items:center; background:var(--surface-2); border:1.5px solid var(--hair-2); color:var(--muted)}
+  .stp.warn .sn{border-color:var(--danger); color:var(--danger-ink); background:var(--danger-tint)}
+  .stp .body{padding-top:3px}
+  .stp .cmd{font-family:var(--mono); font-size:13px; color:var(--ink); background:var(--sunken); border:1px solid var(--hair);
+    border-radius:8px; padding:5px 9px; display:inline-block; margin-bottom:5px; max-width:100%; overflow-x:auto}
+  .stp .res{font-size:14px; color:var(--ink-2)}
+  .stp .res .bad{color:var(--danger-ink); font-weight:650; font-family:var(--mono)}
+  .stp .res .ok{color:var(--req-ink); font-weight:650; font-family:var(--mono)}
+  .verdict{margin-top:6px; padding:13px 15px; border-radius:11px; background:var(--ink); color:var(--paper); font-size:14.5px; line-height:1.5}
+  .verdict b{color:var(--req)}
+
+  /* ---- exit-code reveal ---- */
+  .reveal{display:flex; flex-wrap:wrap; align-items:center; gap:12px; justify-content:center; margin-top:16px}
+  .blob{font-family:var(--mono); font-size:clamp(14px,2.2vw,19px); font-weight:650; padding:16px 20px; border-radius:12px; text-align:center}
+  .blob.enc{background:var(--surface-2); border:1.5px solid var(--hair-2); color:var(--ink-2)}
+  .blob.plain{background:var(--danger-tint); border:1.5px solid var(--danger-line); color:var(--danger-ink)}
+  .blob small{display:block; font-family:var(--sans); font-weight:400; font-size:12px; color:var(--muted); margin-top:6px}
+  .blob.plain small{color:var(--danger-ink); opacity:.85}
+
+  /* ---- alert / note ---- */
+  .alert{margin-top:16px; padding:14px 16px; border-radius:12px; border-left:4px solid var(--danger); background:var(--danger-tint); color:var(--ink); font-size:14.5px; line-height:1.5}
+  .alert b{color:var(--danger-ink)}
+  .subtle{margin-top:12px; font-size:13px; color:var(--muted); line-height:1.5}
+  .subtle code,.subtle .mono{font-family:var(--mono); color:var(--ink-2)}
+
+  /* ---- summary table ---- */
+  .tw{overflow-x:auto; border:1px solid var(--hair-2); border-radius:13px}
+  table.sum{border-collapse:collapse; width:100%; min-width:560px; font-size:14.5px}
+  table.sum th,table.sum td{text-align:left; padding:12px 15px; border-bottom:1px solid var(--hair); vertical-align:top}
+  table.sum thead th{font-family:var(--mono); font-size:11px; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); background:var(--surface-2)}
+  table.sum tbody tr:last-child td{border-bottom:0}
+  table.sum td:first-child{font-family:var(--mono); font-weight:650; color:var(--req-ink); white-space:nowrap}
+  table.sum .how{color:var(--ink-2)}
+  table.sum .how b.hot{color:var(--danger-ink); font-family:var(--mono)}
+  table.sum .how b.slow{color:var(--warn-ink); font-family:var(--mono)}
+  .cold{margin-top:16px; padding:20px 22px; border-radius:14px; background:var(--ink); color:var(--paper); box-shadow:var(--shadow)}
+  .cold .cl{font-family:var(--mono); font-size:11px; letter-spacing:.13em; text-transform:uppercase; opacity:.55; margin-bottom:8px}
+  .cold .cq{font-size:clamp(15px,2.3vw,18px); line-height:1.55}
+  .cold .cq b{color:var(--req)}
+
+  /* ============================ RESPONSIVE / MOTION / PRINT ============================ */
+  @media (max-width:640px){
+    .split,.trio{grid-template-columns:1fr}
+    .flow{flex-direction:column; align-items:stretch}
+    .arr{flex-direction:row; justify-content:center; padding:2px 0}
+    .arr .ag::before{content:"\2193"}
+  }
+  @media (max-width:560px){
+    .evict{flex-direction:column}
+    .evict .evsep::before{content:"\2193"}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important; scroll-behavior:auto!important}}
+  @media print{
+    .bar{display:none} html{scroll-padding-top:0}
+    body{background:#fff; color:#000; font-size:11pt}
+    .dfig{break-inside:avoid; box-shadow:none; border:1px solid #bbb; page-break-inside:avoid}
+    .cold,.verdict{-webkit-print-color-adjust:exact; print-color-adjust:exact}
+  }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="bar-in">
+    <span class="brand">the Resources lab · <span class="l">Limits</span></span>
+    <nav class="idx" id="idx" aria-label="Jump to diagram">
+      <a href="#d1" title="The node fills up — the kernel throws off a bystander"><span class="n">1</span></a>
+      <a href="#d2" title="Requests reserve · limits enforce"><span class="n">2</span></a>
+      <a href="#d3" title="The four numbers — m and Mi"><span class="n">3</span></a>
+      <a href="#d4" title="CPU throttles · memory kills"><span class="n">4</span></a>
+      <a href="#d5" title="Bolt a meter on — metrics-server and kubectl top"><span class="n">5</span></a>
+      <a href="#d6" title="Demo one — CPU throttling, measurably slower"><span class="n">6</span></a>
+      <a href="#d7" title="Over the memory limit → OOMKilled, exit 137"><span class="n">7</span></a>
+      <a href="#d8" title="QoS classes and the eviction order"><span class="n">8</span></a>
+      <a href="#d9" title="The second break — a reservation no node can seat"><span class="n">9</span></a>
+      <a href="#d10" title="Should you even set a CPU limit?"><span class="n">10</span></a>
+      <a href="#d11" title="On one screen"><span class="n">11</span></a>
+    </nav>
+    <button class="tbtn" id="tbtn" aria-label="Toggle theme"><span id="tico">◐</span> <span id="ttxt">Theme</span></button>
+  </div>
+</div>
+
+<div class="deck">
+
+  <!-- 1 · THE PAIN -->
+  <figure class="dfig" id="d1">
+    <div class="dfig-head"><span class="dfig-num">1</span><h2>The node fills up — and the kernel throws off a bystander</h2></div>
+    <div class="dbody">
+      <div class="bin">
+        <div class="bin-h"><span>Node · one machine, many tenants packed on</span><span class="cap">16 GiB memory — the whole train</span></div>
+        <div class="bin-body">
+          <div class="cap-line" style="bottom:90%"><span>16 GiB capacity</span></div>
+          <div class="blk req" style="flex:1.2">notes-api · innocent · 1/1 Running</div>
+          <div class="blk other" style="flex:2">other tenants · normal footprint</div>
+          <div class="blk danger" style="flex:8">image-resizer · memory leak<span class="bl">200 MB → 2 GiB → 12 GiB and climbing ↑</span></div>
+        </div>
+      </div>
+      <div class="alert"><b>When the machine truly runs out, the Linux kernel's OOM killer — not Kubernetes — kills some process to save the box.</b> It scores by heuristic: it does not know <span class="mono">image-resizer</span> is the leaker and <span class="mono">notes-api</span> is innocent. Sometimes it grabs the guilty one. Often a bystander. Maybe you.</div>
+      <div class="evict-lab" style="margin-top:18px">and every bad option dodges the same missing thing</div>
+      <div class="trio">
+        <div class="pane danger" style="padding:15px">
+          <div class="pane-h"><span class="mk">✕</span> Give it its own node</div>
+          <ul><li>you now pay for a whole machine to run one tiny Flask app — you threw away the reason you used Kubernetes</li></ul>
+        </div>
+        <div class="pane danger" style="padding:15px">
+          <div class="pane-h"><span class="mk">✕</span> Hope the OOM killer picks the guilty one</div>
+          <ul><li>it doesn't. It scores by heuristic and has never heard of your app</li></ul>
+        </div>
+        <div class="pane danger" style="padding:15px">
+          <div class="pane-h"><span class="mk">✕</span> Shrug — “a Pod dies sometimes”</div>
+          <ul><li>that is how outages get normalised</li></ul>
+        </div>
+      </div>
+      <p class="dfig-cap"><span class="mono">notes-api</span> dies at midnight and you did nothing wrong — because <b>nobody declared, in a form the scheduler and the kernel can both read, what each Pod is owed and what each Pod is capped at.</b> Those two declarations are <b>requests</b> and <b>limits</b>.</p>
+    </div>
+  </figure>
+
+  <!-- 2 · TWO PROMISES -->
+  <figure class="dfig" id="d2">
+    <div class="dfig-head"><span class="dfig-num">2</span><h2>Two promises — requests RESERVE, limits ENFORCE</h2></div>
+    <div class="dbody">
+      <div class="split">
+        <div class="pane req">
+          <div class="pane-h"><span class="mk">▦</span> requests · the booking office</div>
+          <ul>
+            <li>read by the <b>kube-scheduler</b></li>
+            <li><b>ONCE</b>, at placement</li>
+            <li>“which node has this much free? <b>Reserve</b> it there”</li>
+            <li>NOT enforced at runtime — a Pod may use <b>more</b> if the node has room</li>
+          </ul>
+          <span class="ana">the seat reserved in your name — held whether or not you show up</span>
+          <span class="stamp">RESERVE · read once</span>
+        </div>
+        <div class="pane lim">
+          <div class="pane-h"><span class="mk">▲</span> limits · the conductor</div>
+          <ul>
+            <li>enforced by the <b>Linux kernel</b> (cgroups)</li>
+            <li><b>CONTINUOUSLY</b>, the whole time it runs</li>
+            <li>“over the cap → <b>throttle</b> (CPU) or <b>kill</b> (memory)”</li>
+            <li>NOTHING to do with placement — the scheduler never looks</li>
+          </ul>
+          <span class="ana">the conductor's cap on your baggage — the instant you're over, they act</span>
+          <span class="stamp">ENFORCE · the whole ride</span>
+        </div>
+      </div>
+      <div class="sentence">Four numbers stacked in the YAML — but <b>not a matched pair</b>. Read by different software, at different moments, to do opposite work. <b>Requests reserve · limits enforce.</b></div>
+      <p class="dfig-cap">The head-twister: the booking office counts <b>reservations</b>, never who is actually sitting down now. A node can be <b>90% idle</b> and still refuse a Pod — because the requests already add up to full.</p>
+    </div>
+  </figure>
+
+  <!-- 3 · THE FOUR NUMBERS -->
+  <figure class="dfig" id="d3">
+    <div class="dfig-head"><span class="dfig-num">3</span><h2>The four numbers, read as English — and the two units that bite</h2></div>
+    <div class="dbody">
+      <div class="yaml">
+        <div class="yrow req"><div class="yc"><span class="kw">requests:</span></div><div class="ye">read by the <b>scheduler</b> — reserve a floor on some node</div></div>
+        <div class="yrow req"><div class="yc">  <span class="kw">cpu:</span> 100m</div><div class="ye">set aside 0.1 of a core &nbsp;·&nbsp; <b>m</b> = milli, 1000m = one core</div></div>
+        <div class="yrow req"><div class="yc">  <span class="kw">memory:</span> 128Mi</div><div class="ye">…and 128 mebibytes &nbsp;·&nbsp; <b>Mi</b> = 2²⁰ = 1,048,576 bytes</div></div>
+        <div class="yrow lim"><div class="yc"><span class="kw">limits:</span></div><div class="ye">enforced by the <b>kernel</b> — the hard runtime cap</div></div>
+        <div class="yrow lim"><div class="yc">  <span class="kw">cpu:</span> 500m</div><div class="ye">over half a core → <b class="slow">throttled</b> (slowed, never killed)</div></div>
+        <div class="yrow lim"><div class="yc">  <span class="kw">memory:</span> 256Mi</div><div class="ye">over 256 MiB → <b class="hot">OOMKilled</b>, exit 137</div></div>
+      </div>
+      <p class="subtle"><b>Units.</b> <span class="mono">m</span> is <b>milli</b>, a fraction of a core — CPU is the one resource whose suffix is a size <em>down</em>. <span class="mono">Mi</span> is a <b>mebibyte</b> (2²⁰); plain <span class="mono">M</span> is 10⁶ — they differ ~7%, and 7% is enough headroom to turn “fine” into OOMKilled. Always write the <span class="mono">i</span>.</p>
+      <div class="alert"><b>Two rules the API server enforces the moment you apply.</b> A request may never exceed its limit — <span class="mono">requests.memory: 256Mi</span> with <span class="mono">limits.memory: 128Mi</span> is rejected outright. And: set a limit but omit the request → Kubernetes silently copies the limit down into the request (which can change your QoS without you typing a word).</div>
+      <p class="dfig-cap">This <span class="mono">resources:</span> block is the <b>only</b> thing new today — image, probes, config, PVC all untouched. Four numbers, two unit systems, each of which bites exactly once.</p>
+    </div>
+  </figure>
+
+  <!-- 4 · CPU vs MEMORY ASYMMETRY -->
+  <figure class="dfig" id="d4">
+    <div class="dfig-head"><span class="dfig-num">4</span><h2>One limit, two failures — CPU is compressible, memory is not</h2></div>
+    <div class="dbody">
+      <div class="split">
+        <div class="pane warn">
+          <div class="pane-h"><span class="mk">≈</span> over the CPU limit → THROTTLED</div>
+          <ul>
+            <li><b>compressible</b> — hand it less CPU, it just runs slower</li>
+            <li>the same fixed work takes longer wall-clock</li>
+            <li><span class="mono">/work?n=2</span> at 500m → baseline; at 100m → <b>≈ 5× slower</b></li>
+            <li>no error, no restart — Pod stays <b>1/1 Running</b></li>
+          </ul>
+          <span class="ana">symptom: a latency spike — a <b>PERFORMANCE</b> bug</span>
+          <span class="stamp">slowed, not killed</span>
+        </div>
+        <div class="pane danger">
+          <div class="pane-h"><span class="mk">✕</span> over the MEMORY limit → OOMKilled</div>
+          <ul>
+            <li><b>incompressible</b> — you cannot un-give held bytes</li>
+            <li>the only lever left is to kill the whole process</li>
+            <li><span class="mono">/mem?mb=300</span> into a 256Mi cap → SIGKILL, <b>exit 137</b></li>
+            <li>container dies, then restarts (<b>RESTARTS++</b>)</li>
+          </ul>
+          <span class="ana">symptom: a restart loop / 500s — a <b>RELIABILITY</b> bug</span>
+          <span class="stamp">killed, then restarted</span>
+        </div>
+      </div>
+      <div class="sentence">Same ceiling, two utterly different failures. <b>CPU-limited → slow. Memory-limited → dead.</b> Different symptom, different alert, different fix.</div>
+      <p class="dfig-cap">The sneaky one is <b>throttling</b>: nothing turns red. You can stare at green dashboards for an hour while p99 latency quietly craters — which is exactly why CPU throttling is the nastier production bug.</p>
+    </div>
+  </figure>
+
+  <!-- 5 · BOLT A METER ONTO THE TRAIN -->
+  <figure class="dfig" id="d5">
+    <div class="dfig-head"><span class="dfig-num">5</span><h2>First, bolt a meter onto the train</h2></div>
+    <div class="dbody">
+      <div class="verdict" style="margin-top:0">You cannot watch weight and power draw with <b>no gauge</b> — and Kubernetes ships <b>none</b> by default. <span class="mono">kubectl get pod</span> tells you a Pod <em>exists</em>; nothing so far has told you what it is actually <em>drawing</em>.</div>
+      <div class="steps" style="margin-top:18px">
+        <div class="stp">
+          <div class="sn">1</div>
+          <div class="body"><span class="cmd">kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.7.2/components.yaml</span><div class="res">Install the cluster's meter — <b>once per cluster</b>, the same shape as the ingress controller in the Ingress lab. It scrapes every kubelet and serves the numbers back through the API.</div></div>
+        </div>
+        <div class="stp warn">
+          <div class="sn">2</div>
+          <div class="body"><span class="cmd">kubectl patch deploy metrics-server -n kube-system --type=json -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'</span><div class="res">On <span class="mono">kind</span> the kubelet serves a <b>self-signed</b> certificate, so without this flag metrics-server scrapes <b>nothing</b> and every reading comes back <span class="bad">&lt;unknown&gt;</span>. This one line is the whole reason “<span class="mono">kubectl top</span> doesn't work” on a local cluster.</div></div>
+        </div>
+        <div class="stp">
+          <div class="sn">3</div>
+          <div class="body"><span class="cmd">kubectl -n kube-system rollout status deploy/metrics-server</span><div class="res">Wait for the meter to come up before you trust a reading — a fresh metrics-server needs a scrape cycle before it has anything to say.</div></div>
+        </div>
+        <div class="stp">
+          <div class="sn">4</div>
+          <div class="body"><span class="cmd">kubectl top nodes</span><div class="res">→ real <span class="ok">CPU(cores)</span> and <span class="ok">MEMORY(bytes)</span> numbers = the gauge is live. <span class="bad">&lt;unknown&gt;</span> = go back to step 2.</div></div>
+        </div>
+        <div class="stp">
+          <div class="sn">5</div>
+          <div class="body"><span class="cmd">kubectl get pod -l app=notes-api -o jsonpath='{.items[0].status.qosClass}'</span><div class="res">→ <span class="ok">Burstable</span>. You never typed that word anywhere — Kubernetes <b>derived</b> it by comparing your requests to your limits. Figure 8 is where that stamp earns its keep.</div></div>
+        </div>
+      </div>
+      <div class="sentence"><b>You just wired up half of the Autoscaling lab without noticing.</b> metrics-server is the <em>exact</em> source the Horizontal Pod Autoscaler reads — <span class="mono">kubectl top</span> and the autoscaler drink from the same pipe. Today it is a gauge you read with your eyes; next lecture a controller reads it in a loop and moves your replica count.</div>
+      <p class="dfig-cap">Notice what the meter measures: <b>actual usage</b> — a third number, different from both of the ones you declared. <span class="mono">requests</span> is what you reserved, <span class="mono">limits</span> is your ceiling, and <span class="mono">kubectl top</span> is what you are really using right now. Nothing in Kubernetes forces those three to agree; keeping them honest is your job, and <span class="mono">top</span> over a week is how you do it.</p>
+    </div>
+  </figure>
+
+  <!-- 6 · DEMO ONE: CPU THROTTLING -->
+  <figure class="dfig" id="d6">
+    <div class="dfig-head"><span class="dfig-num">6</span><h2>Demo one — CPU throttling: the same work, measurably slower</h2></div>
+    <div class="dbody">
+      <p class="ana" style="margin:0 0 16px; border:0"><span class="mono">GET /work?n=N</span> does a <b>fixed</b> amount of CPU work — N million iterations of real arithmetic — and reports the wall-clock <span class="mono">elapsed_ms</span> it took. <b>Fixed</b> is the word that matters: the computation is nailed down, so the only free variable left is how long the clock takes to grind through it. That is the whole experiment.</p>
+      <div class="split">
+        <div class="bin">
+          <div class="bin-h"><span>limits.cpu: 500m</span><span class="cap">one 100 ms window</span></div>
+          <div class="bin-body">
+            <div class="blk warn" style="flex:50">≈50 ms of CPU granted<span class="bl">half a core</span></div>
+            <div class="blk free" style="flex:50">quota not needed</div>
+          </div>
+        </div>
+        <div class="bin">
+          <div class="bin-h"><span>limits.cpu: 100m</span><span class="cap">one 100 ms window</span></div>
+          <div class="bin-body">
+            <div class="blk warn" style="flex:10">≈10 ms<span class="bl">a tenth of a core</span></div>
+            <div class="blk free" style="flex:90">frozen until the next window<span class="bl">CFS throttling — the process is runnable and simply not run</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="steps" style="margin-top:18px">
+        <div class="stp">
+          <div class="sn">1</div>
+          <div class="body"><span class="cmd">curl -s --max-time 90 -H 'Host: notes.localhost' "http://localhost:8080/work?n=2"</span><div class="res">Baseline at the deployed <span class="mono">cpu=500m</span> → <span class="ok">work n=2M elapsed_ms=…</span>. <b>Say the number out loud</b> — the whole demo is a comparison against it.</div></div>
+        </div>
+        <div class="stp warn">
+          <div class="sn">2</div>
+          <div class="body"><span class="cmd">kubectl set resources deploy/notes-api -c web --limits=cpu=100m</span><div class="res">Strangle CPU to a tenth of a core. <b>No code change</b>, no new image, no different request — only the cap moved.</div></div>
+        </div>
+        <div class="stp">
+          <div class="sn">3</div>
+          <div class="body"><span class="cmd">kubectl rollout status deploy/notes-api --timeout=120s</span><div class="res">Changing <span class="mono">resources</span> is a template change, so it rolls a new Pod (the Rolling-updates lab). Wait for it before you re-measure, or you will time the old one.</div></div>
+        </div>
+        <div class="stp">
+          <div class="sn">4</div>
+          <div class="body"><span class="cmd">curl -s --max-time 90 -H 'Host: notes.localhost' "http://localhost:8080/work?n=2"</span><div class="res">The <b>same fixed work</b> → <span class="ok">≈ 5× the elapsed_ms</span>. Nothing failed. Nothing was lost. It just took five times as long.</div></div>
+        </div>
+        <div class="stp">
+          <div class="sn">5</div>
+          <div class="body"><span class="cmd">kubectl set resources deploy/notes-api -c web --limits=cpu=500m</span><div class="res">Put the limit back so the memory demo starts from a clean, healthy Pod.</div></div>
+        </div>
+      </div>
+      <div class="verdict"><b>No error. No restart. No OOMKilled.</b> The Pod stayed <b>1/1 Running</b> the entire time — that is what <em>compressible</em> means in practice. The work was never lost, only <em>slowed</em>.</div>
+      <p class="subtle"><b>The ratio is the durable fact, not the milliseconds.</b> At <span class="mono">cpu=100m</span> the kernel hands the process roughly 10 ms of CPU per 100 ms of wall clock; at <span class="mono">500m</span>, about 50 ms — so the same fixed work takes about five times as long. The exact numbers depend on the machine you demo on; the <b>~5×</b> holds anywhere.</p>
+      <p class="dfig-cap">This is the demo that earns the claim in figure 4: throttling is the <b>nastier</b> production bug precisely <em>because</em> this figure has nothing red in it. No alert fires on “the Pod is Running and slow.” You can stare at green dashboards for an hour while p99 latency craters, and you will only find it if you thought to look at CPU throttling.</p>
+    </div>
+  </figure>
+
+  <!-- 7 · THE MEMORY BREAK -->
+  <figure class="dfig" id="d7">
+    <div class="dfig-head"><span class="dfig-num">7</span><h2>Over the memory limit → OOMKilled — and the RESTARTS trap</h2></div>
+    <div class="dbody">
+      <div class="steps">
+        <div class="stp warn">
+          <div class="sn">✕</div>
+          <div class="body">
+            <span class="cmd">curl -H 'Host: notes.localhost' "http://localhost:8080/mem?mb=300"</span>
+            <div class="res">→ the connection <span class="bad">dies mid-request</span>. It allocated 300 MiB of real memory into a 256Mi cap — the container was killed at the ceiling.</div>
+          </div>
+        </div>
+        <div class="stp">
+          <div class="sn">?</div>
+          <div class="body">
+            <span class="cmd">kubectl describe pod -l app=notes-api | grep -A3 'Last State'</span>
+            <div class="res">Reason: <span class="bad">OOMKilled</span> · Exit Code: <span class="bad">137</span>. The cgroup memory ceiling was crossed; the kernel killed <b>only this container's cgroup</b> — no neighbour touched — then the kubelet restarted it.</div>
+          </div>
+        </div>
+      </div>
+      <div class="reveal">
+        <div class="blob enc">exit 137<small>what the cluster reports</small></div>
+        <div class="arr"><span class="al">137 = 128 + 9</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="blob plain">SIGKILL · signal 9<small>the OOM killer's fingerprint</small></div>
+      </div>
+      <div class="split" style="margin-top:16px">
+        <div class="pane warn">
+          <div class="pane-h"><span class="mk">↻</span> RESTARTS 1 · a liveness restart</div>
+          <ul><li>a probe failed → the kubelet restarted it (the Probes lab)</li><li>Last State → Reason: <span class="mono">Error</span></li></ul>
+          <span class="stamp">same RESTARTS column</span>
+        </div>
+        <div class="pane danger">
+          <div class="pane-h"><span class="mk">✕</span> RESTARTS 1 · an OOM kill</div>
+          <ul><li>over its own memory limit → SIGKILL</li><li>Last State → Reason: <span class="mono">OOMKilled</span>, Exit 137</li></ul>
+          <span class="stamp">same RESTARTS column</span>
+        </div>
+      </div>
+      <p class="subtle">This is a <b>cgroup-scoped</b> OOM — the container broke its <em>own</em> limit, so it is killed deterministically regardless of QoS. That is a different beast from the <b>node-wide</b> OOM in 1, where the machine runs out and QoS picks the victim.</p>
+      <p class="dfig-cap">From <span class="mono">kubectl get pod</span> alone — <span class="mono">RESTARTS 1</span> — the two are <b>indistinguishable</b>; only <span class="mono">Last State</span> diverges. The RESTARTS number says <em>something</em> restarted; <span class="mono">describe pod → Last State</span> says <em>why</em>. Memorise the trio: <b>OOMKilled, exit 137, memory limit too small (or a leak).</b></p>
+    </div>
+  </figure>
+
+  <!-- 8 · QoS CLASSES -->
+  <figure class="dfig" id="d8">
+    <div class="dfig-head"><span class="dfig-num">8</span><h2>Three QoS classes — derived, never declared — set the eviction order</h2></div>
+    <div class="dbody">
+      <p class="subtle" style="text-align:center; margin-top:0">You never type the class — Kubernetes <b>derives</b> it by comparing your requests to your limits, and it decides who the kernel throws off first.</p>
+      <div class="trio">
+        <div class="pane req">
+          <div class="pane-h"><span class="mk">✓</span> Guaranteed</div>
+          <ul><li>requests <b>==</b> limits, for <b>both</b> cpu and memory</li><li>strongest — last to be touched</li><li>use for stateful / critical work (a database)</li></ul>
+          <span class="stamp">killed LAST</span>
+        </div>
+        <div class="pane warn">
+          <div class="pane-h"><span class="mk">≈</span> Burstable</div>
+          <ul><li>a request is set, but below its limit somewhere</li><li>the middle — can borrow idle capacity</li><li>100m/128Mi &lt; 500m/256Mi → <b>notes-api today</b></li></ul>
+          <span class="stamp">killed 2nd</span>
+        </div>
+        <div class="pane danger">
+          <div class="pane-h"><span class="mk">✕</span> BestEffort</div>
+          <ul><li>no requests, no limits anywhere</li><li>weakest — first evicted under pressure</li><li>never for prod (the lazy default)</li></ul>
+          <span class="stamp">killed FIRST</span>
+        </div>
+      </div>
+      <div class="evict-lab">under node memory pressure, the kernel kills in this order</div>
+      <div class="evict">
+        <div class="ev first"><span class="rank">1st to go</span>BestEffort</div>
+        <div class="evsep" aria-hidden="true"></div>
+        <div class="ev mid"><span class="rank">2nd</span>Burstable</div>
+        <div class="evsep" aria-hidden="true"></div>
+        <div class="ev last"><span class="rank">last to go</span>Guaranteed</div>
+      </div>
+      <p class="dfig-cap">Close the loop to 1: had <span class="mono">image-resizer</span> shipped <b>BestEffort</b> (no limits — the lazy default) and <span class="mono">notes-api</span> <b>Guaranteed</b>, the kernel would have thrown off the leaker and spared you. <b>QoS is how you stop being the bystander the OOM killer reaches for.</b></p>
+    </div>
+  </figure>
+
+  <!-- 9 · BIN-PACKING BY REQUESTS -->
+  <figure class="dfig" id="d9">
+    <div class="dfig-head"><span class="dfig-num">9</span><h2>The scheduler packs the node by REQUESTS — a seat no train can hold → Pending</h2></div>
+    <div class="dbody">
+      <div class="bin">
+        <div class="bin-h"><span>Node · kind-local-cluster</span><span class="cap">4 GiB allocatable · blocks sized by REQUEST, not usage</span></div>
+        <div class="bin-body">
+          <div class="blk req" style="flex:10">postgres · request 2Gi</div>
+          <div class="blk req" style="flex:4">api-gateway · request 512Mi</div>
+          <div class="blk req" style="flex:2">notes-api · request 128Mi</div>
+          <div class="blk free" style="flex:8">free to reserve · 4 GiB − Σ requests</div>
+        </div>
+      </div>
+      <p class="ana midpane">The office counts <b>reservations</b>, never who is using memory right now — a node can be 90% idle and still refuse you, because the requests already booked it out.</p>
+      <div class="flow">
+        <div class="stage">
+          <div class="stage-lab">a reservation no node can seat</div>
+          <div class="obj danger">
+            <div class="obj-h"><span class="kind">Pod</span> notes-api</div>
+            <div class="kv"><span class="k">requests.memory</span><span class="v">1000Gi</span></div>
+            <div class="kv"><span class="k">limits.memory</span><span class="v">1000Gi</span></div>
+          </div>
+        </div>
+        <div class="arr"><span class="al">4 GiB − Σreserved &nbsp;«&nbsp; 1000Gi</span><span class="ag" aria-hidden="true"></span></div>
+        <div class="stage">
+          <div class="stage-lab">the scheduler refuses</div>
+          <div class="pane danger" style="padding:15px">
+            <div class="pane-h"><span class="mk">!</span> Pending</div>
+            <ul>
+              <li>0/1 nodes available · <span class="mono">Insufficient memory</span></li>
+              <li>the passenger waits on the platform — loud and located in the Pod's Events</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <p class="dfig-cap"><b>Requests decide placement.</b> A request bigger than any node's free capacity is the #1 real scheduling failure — the Pod sits <span class="mono">Pending</span>, and the reason is right there in <span class="mono">kubectl describe pod → Events</span>: the same reflex as the last three lectures.</p>
+    </div>
+  </figure>
+
+  <!-- 10 · THE HONEST TRADEOFF -->
+  <figure class="dfig" id="d10">
+    <div class="dfig-head"><span class="dfig-num">10</span><h2>The honest tradeoff: should you even set a CPU limit?</h2></div>
+    <div class="dbody">
+      <p class="ana" style="margin:0 0 16px; border:0">We set both CPU and memory limits today <b>for teaching clarity</b> — it is what let you <em>watch</em> throttling happen in figure 6. But whether to set a <b>CPU limit</b> at all is a live debate among the people who build Kubernetes, not settled best practice. Know both sides; it is a real interview signal.</p>
+      <div class="split">
+        <div class="pane warn">
+          <div class="pane-h"><span class="mk">≈</span> The argument <em>against</em> a CPU limit</div>
+          <ul>
+            <li>associated with <b>Tim Hockin</b> — a founding maintainer who designed much of the resource model — and echoed by many working SREs</li>
+            <li>CPU is <b>compressible</b>, so the <span class="mono">request</span> already guarantees each Pod its fair floor under contention</li>
+            <li>a limit on top throttles a Pod <b>even when the node has idle cores going to waste</b> — capacity you already paid for, turned into artificial slowness</li>
+            <li>the kernel's <b>CFS throttling</b> has sharp latency cliffs that are miserable to debug</li>
+          </ul>
+          <span class="stamp">CPU REQUESTS YES · CPU LIMITS OFTEN NO</span>
+        </div>
+        <div class="pane danger">
+          <div class="pane-h"><span class="mk">✕</span> Where <em>everyone</em> agrees: memory limits stay</div>
+          <ul>
+            <li>memory is <b>incompressible</b> — there is no throttle, only the kill</li>
+            <li>without a cap, a leak has <b>no ceiling</b></li>
+            <li>and an uncapped leak is exactly the midnight kill from figure 1, all over again</li>
+          </ul>
+          <span class="stamp">MEMORY LIMITS: NON-NEGOTIABLE</span>
+        </div>
+      </div>
+      <div class="verdict"><b>CPU requests: always</b> — they drive placement, and in the Autoscaling lab they become the autoscaler's denominator. <b>CPU limits: a judgement call</b> you should be able to argue from both sides. <b>Memory limits: always</b> — uncapped memory is unbounded risk.</div>
+      <p class="dfig-cap">Say this cold: <em>“CPU requests always — placement, and the HPA's denominator. CPU limits are debated: Tim Hockin and many SREs skip them because they throttle against idle cores and hit CFS latency cliffs. Memory limits you keep — uncapped memory is unbounded risk.”</em> Being able to name the disagreement, rather than reciting one side as gospel, is what separates having read the docs from having run the thing.</p>
+    </div>
+  </figure>
+
+  <!-- 11 · ONE SCREEN -->
+  <figure class="dfig" id="d11">
+    <div class="dfig-head"><span class="dfig-num">★</span><h2>The whole thing on one screen</h2></div>
+    <div class="dbody">
+      <div class="tw">
+        <table class="sum">
+          <thead><tr><th>The field</th><th>Who reads it, when</th><th>Over it →</th></tr></thead>
+          <tbody>
+            <tr><td>requests</td><td>the <b>scheduler</b>, once, at placement</td><td class="how">nothing at runtime — only decides <em>which node</em> (<b class="hot">Pending</b> if unsatisfiable)</td></tr>
+            <tr><td>limits.cpu</td><td>the <b>kernel</b>, continuously</td><td class="how"><b class="slow">throttled</b> — slower, no crash (compressible)</td></tr>
+            <tr><td>limits.memory</td><td>the <b>kernel</b>, continuously</td><td class="how"><b class="hot">OOMKilled</b>, exit 137, restart (incompressible)</td></tr>
+            <tr><td>QoS class</td><td>derived from the above</td><td class="how">the OOM-victim order: BestEffort → Burstable → Guaranteed</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="cold">
+        <div class="cl">The one sentence to say cold</div>
+        <div class="cq">“<b>Requests reserve, limits enforce</b> — the scheduler reserves off requests at placement, the kernel enforces limits at runtime; over a <b>CPU</b> limit you're <b>throttled</b>, over a <b>memory</b> limit you're <b>OOMKilled</b>, and forget either one and your Pod is at the mercy of whichever noisy neighbour lands on its node.”</div>
+      </div>
+    </div>
+  </figure>
+</div>
+
+<script>
+  /* theme toggle */
+  (function(){
+    var root=document.documentElement, b=document.getElementById('tbtn'),
+        i=document.getElementById('tico'), x=document.getElementById('ttxt');
+    function cur(){var s=root.getAttribute('data-theme'); return s?s:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}
+    function paint(){var d=cur()==='dark'; i.textContent=d?'☾':'☀'; x.textContent=d?'Dark':'Light';}
+    b.addEventListener('click',function(){var n=cur()==='dark'?'light':'dark'; root.setAttribute('data-theme',n); try{localStorage.setItem('l13-theme',n);}catch(e){} paint();});
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change',paint); paint();
+  })();
+
+  /* index highlight + arrow-key nav between figures */
+  (function(){
+    var figs=[].slice.call(document.querySelectorAll('.dfig'));
+    var links={}; document.querySelectorAll('.idx a').forEach(function(a){links[a.getAttribute('href').slice(1)]=a;});
+    var nav=document.getElementById('idx');
+    if('IntersectionObserver' in window){
+      var vis=new Set();
+      var io=new IntersectionObserver(function(es){
+        es.forEach(function(e){ if(e.isIntersecting) vis.add(e.target.id); else vis.delete(e.target.id); });
+        for(var k=0;k<figs.length;k++){ var id=figs[k].id;
+          if(vis.has(id)){
+            Object.keys(links).forEach(function(x){links[x].classList.toggle('on',x===id);});
+            var a=links[id];   /* keep the active chip in view — scroll ONLY the nav sideways, never the page */
+            if(nav && a){ nav.scrollTo({left:a.offsetLeft-nav.clientWidth/2+a.offsetWidth/2, behavior:'smooth'}); }
+            break; } }
+      },{rootMargin:'-15% 0px -70% 0px'});
+      figs.forEach(function(f){io.observe(f);});
+    }
+    function curIndex(){
+      var y=window.scrollY+90, best=0;
+      for(var k=0;k<figs.length;k++){ if(figs[k].offsetTop<=y) best=k; }
+      return best;
+    }
+    document.addEventListener('keydown',function(e){
+      if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if(e.key==='ArrowRight'||e.key==='ArrowDown'){ e.preventDefault(); var n=Math.min(figs.length-1,curIndex()+1); window.scrollTo({top:figs[n].offsetTop-58, behavior:'smooth'});}
+      else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){ e.preventDefault(); var p=Math.max(0,curIndex()-1); window.scrollTo({top:figs[p].offsetTop-58, behavior:'smooth'});}
+    });
+  })();
+</script>
+</body>
+</html>

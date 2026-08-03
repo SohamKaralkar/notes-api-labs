@@ -31,27 +31,41 @@ notes-api room"* is called an **Ingress object**. You write one of those per app
 
 ## Step 1 — put the app on the cluster
 
-```bash
-kubectl config set-context --current --namespace=notes-api   # so you don't type -n every time
-kubectl create namespace notes-api 2>/dev/null || true
+Everything in this lecture lives in the `notes-api` namespace — set it once so you never type `-n`:
 
+```bash
+kubectl create namespace notes-api 2>/dev/null || true
+kubectl config set-context --current --namespace=notes-api
+```
+
+Now deploy the app and wait for it:
+
+```bash
 kubectl apply -f manifests/00-notes-api.yaml
+kubectl rollout status deploy/notes-api --timeout=90s
 kubectl get pods
 ```
 
 **You should see** (after ~10–20 seconds — it pulls the image from GHCR the first time):
 ```
+deployment.apps/notes-api created
+service/notes-api created
+deployment "notes-api" successfully rolled out
 NAME                         READY   STATUS    RESTARTS   AGE
 notes-api-xxxxxxxxxx-xxxxx   1/1     Running   0          15s
 ```
 
 **What just happened:** you deployed the app. `1/1 Running` means the Pod is up. But it's only
-reachable *inside* the cluster right now — prove that to yourself:
+reachable *inside* the cluster right now — prove that to yourself. There is no door yet:
 
 ```bash
-curl -s -H 'Host: notes.localhost' http://localhost:8080/
+curl -s -o /dev/null -w "HTTP %{http_code}\n" -H "Host: notes.localhost" http://localhost:8080/
 ```
-**You should see:** *nothing useful* — because there's no front door yet. That's the point.
+**You should see:**
+```
+HTTP 404
+```
+A 404, or nothing useful. **That's the point** — no front door exists. Let's open one.
 
 ---
 
@@ -71,10 +85,12 @@ curl -H 'Host: notes.localhost' http://localhost:8080/
 
 **You should see:**
 ```
+ingress.networking.k8s.io/notes-api created
 notes-api — try GET /notes or POST /notes with {"text":"..."}
 ```
-*(If you get a `404` for the first second or two, wait and run it again — the controller takes a
-moment to load the new rule.)*
+*(If you get a `404` for the first second or two, wait and run the `curl` again — the controller
+takes a moment to load the new rule. The live demo waits for exactly this, so you never see a
+scary transient 404.)*
 
 **What just happened:** you added **one** small YAML object and your app went from
 cluster-only to reachable from your laptop. You didn't change the app or its Service at all — the
@@ -85,8 +101,8 @@ Ingress just added a routing rule for the receptionist to follow.
 ## Step 3 — prove it's the real app (write and read a note)
 
 ```bash
-curl -s -X POST -H 'Host: notes.localhost' -H 'Content-Type: application/json' \
-  -d '{"text":"first note through ingress"}' http://localhost:8080/notes
+curl -s -X POST -H "Host: notes.localhost" -H "Content-Type: application/json" \
+  -d "{\"text\":\"first note through ingress\"}" http://localhost:8080/notes
 ```
 **You should see:**
 ```
@@ -94,7 +110,7 @@ curl -s -X POST -H 'Host: notes.localhost' -H 'Content-Type: application/json' \
 ```
 Now read it back:
 ```bash
-curl -H 'Host: notes.localhost' http://localhost:8080/notes
+curl -s -H "Host: notes.localhost" http://localhost:8080/notes
 ```
 **You should see:**
 ```
@@ -107,14 +123,15 @@ is the whole point of Ingress.
 
 ## Step 4 — BREAK IT (this is where you really learn)
 
-Send the same request but misspell the host by **one letter** — `notez` instead of `notes`:
+The Pod is Running, the app is fine, the Ingress exists. Watch what **one wrong letter** does —
+`notez` instead of `notes`:
 
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" -H 'Host: notez.localhost' http://localhost:8080/
+curl -s -o /dev/null -w "HTTP %{http_code}\n" -H "Host: notez.localhost" http://localhost:8080/
 ```
 **You should see:**
 ```
-404
+HTTP 404
 ```
 
 **Now think:** the Pod is Running, the app is fine, the Ingress exists — so **why 404?**
@@ -125,13 +142,23 @@ desk because no note named that room.
 
 Prove exactly that with two commands:
 ```bash
-# 1. Who answered? "Server: nginx" + 404 = the controller's own default reply, not your app.
-curl -v -H 'Host: notez.localhost' http://localhost:8080/ 2>&1 | head -n 15
+# 1. Who answered? "Server: nginx" + 404 = the controller's own default backend, not your app.
+curl -sv -H "Host: notez.localhost" http://localhost:8080/ 2>&1 | head -n 15
 # 2. What host is the Ingress ACTUALLY configured for? Compare it to what you sent.
-kubectl get ingress notes-api -o jsonpath='{.spec.rules[*].host}{"\n"}'
+kubectl get ingress notes-api -o "jsonpath={.spec.rules[*].host}"
 ```
-**Step 2 shows:** `notes.localhost` — you sent `notez.localhost`. One letter off, no rule matches,
-404. **This is the #1 Ingress bug in real life:** compare *configured host* vs *host you sent*.
+**Command 1 shows** the connection trace, then a response whose status line is `HTTP/1.1 404 Not
+Found` and whose headers include `Server: nginx` — the **controller's own default backend** replying.
+The request never reached a backend at all.
+
+**Command 2 shows:**
+```
+notes.localhost
+```
+*(jsonpath prints no trailing newline, so your prompt lands on the same line — that's normal.)*
+
+You sent `notez.localhost`. One letter off, no rule matches, 404. **This is the #1 Ingress bug in
+real life:** compare *configured host* vs *host you sent*.
 
 > **404 vs 503 — remember the difference:**
 > - **404** = no rule matched your host/path. The request never reached a backend. *(what you just saw)*
@@ -143,11 +170,12 @@ kubectl get ingress notes-api -o jsonpath='{.spec.rules[*].host}{"\n"}'
 ## Step 5 — one door, many rooms (add a second app)
 
 The whole point of a front door is that it serves *many* rooms. Add a second tiny app and route to
-it — **not** with a second Ingress, but a **second rule on the same one**:
+it — **not** with a second Ingress or a second load balancer, but a **second rule on the same
+Ingress object**:
 
 ```bash
 kubectl apply -f manifests/20-helloworld.yaml
-kubectl rollout status deploy/helloworld
+kubectl rollout status deploy/helloworld --timeout=90s
 kubectl apply -f manifests/21-ingress-with-helloworld.yaml
 
 curl -H 'Host: notes.localhost' http://localhost:8080/     # still your app
@@ -155,9 +183,12 @@ curl -H 'Host: hello.localhost' http://localhost:8080/     # the new app
 ```
 **You should see:**
 ```
-notes-api — try GET /notes ...
+notes-api — try GET /notes or POST /notes with {"text":"..."}
 hello from helloworld
 ```
+*(Again, give the controller a couple of seconds to load the new rule before the `hello.localhost`
+curl answers.)*
+
 **What just happened:** two apps, **one** controller, **one** Ingress object with two rules, and
 **zero** extra load balancers. That's why we don't give every app its own — one front door serves
 them all.
